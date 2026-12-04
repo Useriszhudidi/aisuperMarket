@@ -5,6 +5,7 @@ import { HttpError } from "@/lib/http";
 import { db } from "@/lib/db";
 import { publicCategoryIds } from "@/server/catalog/categories";
 import { eligibleOffer, skuEligibilitySelect, offerEligibilitySelect } from "@/server/catalog/eligibility";
+import { env } from "@/lib/env";
 import { checkoutOpen } from "./policy";
 
 const orderLifetime = 30 * 60 * 1000;
@@ -39,11 +40,13 @@ export async function loadCheckoutCandidate(tx: Prisma.TransactionClient, skuId:
   const categories = await tx.category.findMany({ select: { id: true, parentId: true, status: true, isDemo: true } });
   const now = new Date();
   const unavailable = () => new HttpError(409, "所选规格暂不可结账，请查看商品详情或询价。");
-  if (!sku || sku.product.status !== "ACTIVE" || !publicCategoryIds(categories, true).has(sku.product.categoryId) ||
+  const development = env.NODE_ENV !== "production";
+  if (!sku || sku.product.status !== "ACTIVE" || (!development && sku.product.isDemo) ||
+      !publicCategoryIds(categories, development).has(sku.product.categoryId) ||
       sku.priceCents === null || !sku.support.trim() || !sku.delivery.trim() || !sku.timing.trim() ||
       !sku.limits.trim() || !sku.billingLabel.trim()) throw unavailable();
 
-  const offer = eligibleOffer(sku, sku.offers, now, sku.product.isDemo);
+  const offer = eligibleOffer(sku, sku.offers, now, development && sku.product.isDemo);
   if (!offer || offer.costCents === null || !offer.validUntil) throw unavailable();
 
   return {

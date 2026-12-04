@@ -11,6 +11,12 @@ describe("环境配置", () => {
     vi.stubEnv("NODE_ENV", "production"); vi.stubEnv("DATABASE_URL", "");
     await expect(import("@/lib/env")).rejects.toThrow("生产环境必须配置 DATABASE_URL");
   });
+  it("拒绝启用缺少正式审批或商户信息的人工收款", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("PAYMENT_PROVIDER", "manual");
+    vi.stubEnv("MANUAL_PAYMENT_APPROVAL_REF", "");
+    await expect(import("@/lib/env")).rejects.toThrow("人工收款须配置已确认的资质引用");
+  });
   it("生产环境拒绝 mock 支付", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db");

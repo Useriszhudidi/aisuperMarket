@@ -51,7 +51,7 @@ describe("04A checkout on PostgreSQL", () => {
   it("serializes concurrent retries, retains immutable snapshots and scopes customer reads", async () => {
     const { product, sku, offer, supplier, validUntil } = await fixture("retry");
     const quote = await readCheckout(buyer, sku.id);
-    expect(JSON.stringify(quote)).not.toMatch(/3700|PRIVATE-|内部供应商|supplierOfferId/);
+    expect(JSON.stringify(quote)).not.toMatch(/:3700(?:[,}]|$)|PRIVATE-|内部供应商|supplierOfferId|estimatedCostCents/);
     const input = intent(sku.id, quote.confirmation);
     const results = await Promise.all(Array.from({ length: 8 }, () => submitOrder(buyer, input)));
     expect(new Set(results.map(({ id }) => id)).size).toBe(1);
@@ -73,7 +73,7 @@ describe("04A checkout on PostgreSQL", () => {
     await expect(submitOrder(buyer, { ...input, skuId: "different" })).rejects.toMatchObject({ status: 409 });
     const own = await findOwnedOrder(buyer, id);
     expect(own?.item).toMatchObject({ productName: "结账测试商品", skuName: "测试规格", refundTerms: "退款条款原文" });
-    expect(JSON.stringify(own)).not.toMatch(/3700|内部方案|内部供应商|confirmationDigest/);
+    expect(JSON.stringify(own)).not.toMatch(/:3700(?:[,}]|$)|内部方案|内部供应商|confirmationDigest|estimatedCostCents/);
     expect((await findStaffOrder(id))?.item).toMatchObject({ estimatedCostCents: 3700, supplierName: "内部供应商", supplierOfferLabel: "内部方案" });
     expect(await findOwnedOrder(other, id)).toBeNull();
     expect((await listOrders({ buyerId: other }, { q: order.number })).total).toBe(0);

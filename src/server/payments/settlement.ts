@@ -1,0 +1,181 @@
+import { createHash } from "node:crypto";
+import { Prisma, type PaymentEventOutcome, type PaymentExceptionReason } from "@prisma/client";
+import { db } from "@/lib/db";
+import { HttpError } from "@/lib/http";
+import { orderState } from "@/lib/orders/state";
+import type { PaymentStatusObservation } from "@/lib/payments/types";
+import { lockOrder } from "@/server/orders/lock";
+import { canVerifyManual, manualChannel, mockMerchant } from "./config";
+import { procurementHold } from "./fulfillment";
+import { assertMockEnabled, MockPaymentProvider } from "./mock";
+import { manualInput, type ManualInput } from "./validation";
+
+type Source = { provider: "mock"; digest: string } |
+  { provider: "manual"; digest: string; reviewerId: string; evidenceType: string; evidenceRef: string };
+type Tx = Prisma.TransactionClient;
+
+const selection = {
+  id: true, number: true, buyerId: true, status: true, expiresAt: true, createdAt: true,
+  totalCents: true, currency: true,
+  item: { select: { skuId: true, supplierOfferId: true, unitPriceCents: true, estimatedCostCents: true } },
+  payments: { where: { status: { in: ["PENDING", "SUCCEEDED"] } }, select: { status: true } },
+  paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
+} satisfies Prisma.OrderSelect;
+
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+
+function eventFilter(provider: string, merchantRef: string, externalRef: string) {
+  return { provider, merchantRef, externalRef };
+}
+
+async function paymentTransaction<T>(run: (tx: Tx) => Promise<T>) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await db.$transaction(run, { isolationLevel: "ReadCommitted", maxWait: 12_000, timeout: 12_000 });
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || !["P2002", "P2034"].includes(error.code)) throw error;
+      if (attempt >= 4) throw new HttpError(409, "核验正在处理，请查询当前状态。");
+    }
+  }
+}
+
+async function authorizeManual(tx: Tx, reviewerId: string) {
+  const reviewer = await tx.user.findUnique({ where: { id: reviewerId, status: "ACTIVE" }, select: { role: true } });
+  if (!manualChannel || !reviewer || !canVerifyManual(reviewer.role, reviewerId)) throw new HttpError(403, "无权核验正式商户流水。");
+  return manualChannel;
+}
+
+async function settle(observation: PaymentStatusObservation, source: Source) {
+  const { merchantRef, externalRef, state, currencyCode, amountCents } = observation;
+  const receivedAt = observation.receivedAt ? new Date(observation.receivedAt) : undefined;
+
+  return paymentTransaction(async (tx) => {
+    const locked = await lockOrder(tx, observation.orderId);
+    const order = locked ? await tx.order.findUniqueOrThrow({ where: { id: observation.orderId }, select: selection }) : null;
+    let scopeMerchant = mockMerchant;
+    if (source.provider === "mock") assertMockEnabled();
+    else scopeMerchant = (await authorizeManual(tx, source.reviewerId)).merchantRef;
+
+    const key = { provider: source.provider, merchantRef, eventKey: observation.eventKey };
+    const latest = await tx.paymentEvent.findUnique({
+      where: { provider_merchantRef_eventKey: key }, select: { outcome: true, payloadDigest: true },
+    });
+    if (latest?.payloadDigest === source.digest) return { outcome: latest.outcome, replayed: true };
+    const keyConflict = Boolean(latest);
+    if (keyConflict) {
+      key.eventKey = `conflict-${source.digest}`;
+      const collision = await tx.paymentEvent.findUnique({ where: { provider_merchantRef_eventKey: key }, select: { outcome: true } });
+      if (collision) return { outcome: collision.outcome, replayed: true };
+    }
+
+    const lookup = { provider: source.provider, externalRef };
+    const receipt = await tx.paymentReceipt.findUnique({
+      where: { provider_externalRef: lookup },
+      include: { firstEvent: { select: { claimedOrderId: true, orderNumber: true } } },
+    });
+    const existing = await tx.payment.findUnique({ where: { provider_externalRef: lookup }, select: { id: true, orderId: true, status: true } });
+    const unknown = { orderId: order?.id, reason: "STATUS_UNKNOWN" as const, resolvedAt: null, event: eventFilter(source.provider, merchantRef, externalRef) };
+    const now = new Date();
+    let problem: PaymentExceptionReason | null = null;
+    if (keyConflict) problem = "REFERENCE_CONFLICT";
+    else if (merchantRef !== scopeMerchant) problem = "MERCHANT_MISMATCH";
+    else if (receipt) {
+      if (receipt.merchantRef !== merchantRef || receipt.firstEvent.claimedOrderId !== observation.orderId ||
+          receipt.firstEvent.orderNumber !== observation.orderNumber ||
+          (state === "SUCCEEDED" && (receipt.currencyCode !== currencyCode || receipt.amountCents !== amountCents))) problem = "REFERENCE_CONFLICT";
+    } else if (!order) problem = "UNKNOWN_ORDER";
+    else if (observation.orderNumber !== order.number || (existing && existing.orderId !== order.id)) problem = "ORDER_MISMATCH";
+    else if (state === "UNKNOWN") {
+      if (!await tx.paymentException.findFirst({ where: unknown, select: { id: true } })) problem = "STATUS_UNKNOWN";
+    } else if (state === "SUCCEEDED") {
+      if (!receivedAt || receivedAt < order.createdAt || receivedAt > now) problem = "ORDER_MISMATCH";
+      else if (currencyCode !== order.currency) problem = "CURRENCY_MISMATCH";
+      else if (amountCents !== order.totalCents) problem = "AMOUNT_MISMATCH";
+      else if (order.payments.some(({ status }) => status === "SUCCEEDED")) problem = "DUPLICATE_PAYMENT";
+      else if (order.status !== "OPEN" || order.expiresAt <= now || order.expiresAt <= receivedAt) problem = "LATE_PAYMENT";
+      else if (!order.item || (existing && existing.status !== "PENDING")) problem = "REFERENCE_CONFLICT";
+    }
+
+    const accepted = !problem && !receipt && state === "SUCCEEDED" && order && order.item;
+    const outcome: PaymentEventOutcome = problem ? "EXCEPTION" : accepted ? "VERIFIED" : "IGNORED";
+    const event = await tx.paymentEvent.create({ data: {
+      ...key, externalRef, claimedOrderId: observation.orderId, orderNumber: observation.orderNumber,
+      orderId: order?.id, state, currencyCode, amountCents, receivedAt, outcome, payloadDigest: source.digest,
+      ...(source.provider === "manual" ? { reviewerId: source.reviewerId, evidenceRef: source.evidenceRef, evidenceType: source.evidenceType } : {}),
+    }, select: { id: true } });
+
+    let paymentId: string | undefined;
+    if (accepted) {
+      const paid = { status: "SUCCEEDED" as const, receivedCents: order.totalCents, verifiedAt: now };
+      const payment = existing
+        ? await tx.payment.update({ where: { id: existing.id }, data: paid, select: { id: true } })
+        : await tx.payment.create({ data: { ...lookup, ...paid, orderId: order.id, currency: order.currency }, select: { id: true } });
+      paymentId = payment.id;
+      const holdReason = await procurementHold(tx, order.item!, now);
+      await tx.procurement.create({ data: {
+        orderId: order.id, paymentId, supplierOfferId: order.item!.supplierOfferId,
+        status: holdReason ? "ON_HOLD" : "PENDING", holdReason,
+      } });
+    } else if (!problem && !receipt && existing?.status === "PENDING" && (state === "FAILED" || state === "CLOSED")) {
+      await tx.payment.update({ where: { id: existing.id }, data: { status: state } });
+    }
+
+    if (!receipt && state === "SUCCEEDED" && amountCents !== undefined && currencyCode && receivedAt) {
+      await tx.paymentReceipt.create({ data: { ...lookup, merchantRef, amountCents, currencyCode, receivedAt, firstEventId: event.id, paymentId } });
+    }
+    if (order && state !== "UNKNOWN" && (!problem ||
+      problem === "AMOUNT_MISMATCH" || problem === "CURRENCY_MISMATCH" || problem === "DUPLICATE_PAYMENT" || problem === "LATE_PAYMENT")) {
+      await tx.paymentException.updateMany({ where: unknown, data: { resolvedAt: now } });
+    }
+    if (problem) await tx.paymentException.create({ data: { eventId: event.id, orderId: order?.id, reason: problem } });
+    if (source.provider === "manual") await tx.auditLog.create({ data: {
+      actorId: source.reviewerId, action: "VERIFY_PAYMENT", entity: "payments", entityId: event.id,
+      change: { outcome, ...(problem ? { reason: problem } : {}) },
+    } });
+
+    return { outcome, replayed: false };
+  });
+}
+
+export async function receiveMockNotification(rawBody: string, signature: string | null) {
+  const observation = await new MockPaymentProvider().verifyNotification(rawBody, signature);
+  return settle(observation, { provider: "mock", digest: digest(rawBody) });
+}
+
+export async function verifyMerchantStatement(reviewerId: string, input: ManualInput) {
+  const parsed = manualInput.safeParse(input);
+  if (!parsed.success) throw new HttpError(400, "请提供正式账单或银行流水的核验内容。");
+  const { evidenceRef, evidenceType, ...statement } = parsed.data;
+  const payloadDigest = digest(JSON.stringify(parsed.data));
+  return settle({ ...statement, eventKey: `ledger-${payloadDigest}` }, { provider: "manual", digest: payloadDigest, reviewerId, evidenceType, evidenceRef });
+}
+
+export async function simulateOrderPayment(buyerId: string, id: string) {
+  assertMockEnabled();
+  const externalRef = `mock-${id}`;
+  const intent = await paymentTransaction(async (tx) => {
+    if (!await lockOrder(tx, id, buyerId)) throw new HttpError(404, "订单不存在。");
+    const buyer = await tx.user.findUnique({ where: { id: buyerId, status: "ACTIVE" }, select: { id: true } });
+    if (!buyer) throw new HttpError(403, "当前账号不可操作订单。");
+    const order = await tx.order.findUniqueOrThrow({ where: { id }, select: selection });
+    const where = { provider_externalRef: { provider: "mock", externalRef } };
+    let attempt = await tx.payment.findUnique({ where, select: { orderId: true, createdAt: true } });
+    if (attempt && attempt.orderId !== id) throw new HttpError(409, "模拟流水发生冲突。");
+    if (!attempt) {
+      if (orderState(order, new Date()) !== "AWAITING_PAYMENT") throw new HttpError(409, "订单当前无法发起支付。");
+      attempt = await tx.payment.create({
+        data: { orderId: id, provider: "mock", externalRef, currency: order.currency },
+        select: { orderId: true, createdAt: true },
+      });
+    }
+    return { orderId: id, orderNumber: order.number, externalRef, amountCents: order.totalCents,
+      currencyCode: order.currency, createdAt: attempt.createdAt };
+  });
+
+  const provider = new MockPaymentProvider();
+  const prior = await provider.query(externalRef);
+  if (prior.outcome) return { outcome: prior.outcome, replayed: true };
+  if (prior.status !== "PENDING") throw new HttpError(409, "支付结果待查，请先核查原流水。");
+  const notification = await provider.create(intent);
+  return receiveMockNotification(notification.rawBody, notification.signature);
+}

@@ -7,6 +7,7 @@ import { OrderStatusLabel, OrderTerms, orderDate, orderMoney } from "@/component
 import { OrderList } from "@/components/orders/order-list";
 import { requireStaff } from "@/lib/auth/viewer";
 import { orderReference } from "@/lib/orders/validation";
+import { canVerifyManual } from "@/server/payments/config";
 import { findStaffOrder, listOrders } from "@/server/orders/read";
 
 export const metadata: Metadata = { title: "订单管理", robots: { index: false } };
@@ -40,6 +41,7 @@ async function OrderAdmin({ searchParams }: Props) {
             <div><dt>供货时效</dt><dd>{item.supplyLeadTime}</dd></div>
             <div><dt>供货有效期</dt><dd>{orderDate(item.supplyValidUntil)}</dd></div>
           </dl>
+          {canVerifyManual(viewer.role, viewer.id) && <TextLink href={`/admin/payments?orderId=${order.id}`}>核验正式商户流水</TextLink>}
         </aside>
       </div>
     </AdminShell>;

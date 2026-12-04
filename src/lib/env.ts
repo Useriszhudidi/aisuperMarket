@@ -4,11 +4,21 @@ const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   AI_ENABLED: z.enum(["true", "false"]).default("false"),
-  PAYMENT_PROVIDER: z.enum(["disabled", "mock"]).default("disabled"),
+  PAYMENT_PROVIDER: z.enum(["disabled", "mock", "manual"]).default("disabled"),
+  MANUAL_PAYMENT_APPROVAL_REF: z.string().trim().max(100).optional(),
+  MANUAL_PAYMENT_ENTITY: z.string().trim().max(120).optional(),
+  MANUAL_PAYMENT_MERCHANT: z.string().trim().regex(/^[A-Za-z0-9_-]{2,100}$/).optional(),
+  MANUAL_PAYMENT_CHANNEL: z.enum(["CORPORATE_BANK_TRANSFER", "APPROVED_MERCHANT"]).optional(),
+  MANUAL_PAYMENT_DESTINATION: z.string().trim().max(500).optional(),
+  MANUAL_PAYMENT_ADMIN_IDS: z.string().trim().max(2000).optional(),
 }).superRefine((value, context) => {
   if (value.NODE_ENV === "production" && !value.DATABASE_URL) {
     context.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "生产环境必须配置 DATABASE_URL" });
   }
+  if (value.PAYMENT_PROVIDER === "manual" && !(
+    value.MANUAL_PAYMENT_APPROVAL_REF && value.MANUAL_PAYMENT_ENTITY && value.MANUAL_PAYMENT_MERCHANT &&
+    value.MANUAL_PAYMENT_CHANNEL && value.MANUAL_PAYMENT_DESTINATION
+  )) context.addIssue({ code: "custom", path: ["PAYMENT_PROVIDER"], message: "人工收款须配置已确认的资质引用、经营主体及正式商户渠道" });
   if (value.NODE_ENV === "production" && value.PAYMENT_PROVIDER === "mock") {
     context.addIssue({ code: "custom", path: ["PAYMENT_PROVIDER"], message: "生产环境禁止 mock 支付" });
   }

@@ -43,3 +43,6 @@
   .admin-shell, .admin-field-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-sidebar nav { display: flex; flex-wrap: wrap; }
 }
+
+.payment-review { margin-block: var(--space-4); }
+.payment-review + .admin-toolbar { margin-top: var(--space-4); }

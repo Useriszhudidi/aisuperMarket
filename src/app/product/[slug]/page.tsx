@@ -7,6 +7,7 @@ import { Icon } from "@/components/market/icon";
 import { ProductOptions } from "@/components/market/product-options";
 import { CatalogLoading, PreviewNote } from "@/components/market/ui";
 import { marketUrl } from "@/lib/catalog/search";
+import { manualChannel } from "@/server/payments/config";
 import { checkoutOpen } from "@/server/orders/policy";
 import { getCatalog } from "@/lib/catalog/source";
 import { scenarios } from "@/lib/catalog/types";
@@ -35,7 +36,7 @@ async function ProductContent({ params, searchParams }: Props) {
     </header>
     <div className="detail-grid">
       <ProductOptions key={`${slug}/${initialSku}`} skus={product.skus} artwork={product.artwork}
-        coverUrl={product.coverUrl} preview={Boolean(product.demo)} initialSku={initialSku} checkoutEnabled={checkoutOpen} />
+        coverUrl={product.coverUrl} preview={Boolean(product.demo)} initialSku={initialSku} checkoutEnabled={checkoutOpen} manualPayments={Boolean(manualChannel)} />
       <section className="detail-panel product-overview" aria-labelledby="overview-heading">
         <h2 id="overview-heading">商品介绍</h2><p>{product.description}</p>
         <h3>适用人群</h3><p>{product.audience}</p>

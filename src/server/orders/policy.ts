@@ -1,4 +1,4 @@
 import { env } from "@/lib/env";
+import { manualChannel } from "@/server/payments/config";
 
-// Stage 04A only opens local order creation. A verified production channel belongs to 04B.
-export const checkoutOpen = env.NODE_ENV !== "production";
+export const checkoutOpen = env.NODE_ENV !== "production" || manualChannel !== null;

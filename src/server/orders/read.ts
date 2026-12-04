@@ -12,7 +12,9 @@ const publicItem = {
 const common = {
   id: true, number: true, currency: true, totalCents: true, status: true,
   createdAt: true, expiresAt: true, cancelledAt: true, cancelReason: true,
-  payments: { where: { status: { in: ["PENDING", "SUCCEEDED"] } }, select: { status: true } },
+  procurement: { select: { status: true } },
+  paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
+  payments: { where: { status: { in: ["PENDING", "SUCCEEDED"] } }, select: { status: true, provider: true } },
 } satisfies Prisma.OrderSelect;
 
 const publicOrder = { ...common, item: { select: publicItem } } satisfies Prisma.OrderSelect;
@@ -25,7 +27,7 @@ const staffOrder = {
 } satisfies Prisma.OrderSelect;
 
 type OrderRow = Prisma.OrderGetPayload<{ select: typeof publicOrder }>;
-type SummaryRow = Pick<OrderRow, "id" | "number" | "currency" | "totalCents" | "status" | "createdAt" | "expiresAt" | "payments"> &
+type SummaryRow = Pick<OrderRow, "id" | "number" | "currency" | "totalCents" | "status" | "createdAt" | "expiresAt" | "payments" | "paymentExceptions" | "procurement"> &
   { item: { productName: string; skuName: string } | null; buyer?: { name: string } };
 type Scope = { buyerId: string } | { staff: true };
 type Query = Record<string, string | string[] | undefined>;
@@ -34,23 +36,27 @@ const paid = { status: "SUCCEEDED" } as const;
 const pending = { status: "PENDING" } as const;
 
 function stateFilter(state: OrderState | "", now: Date): Prisma.OrderWhereInput {
+  const clear = { paymentExceptions: { none: { resolvedAt: null } } };
   switch (state) {
-    case "CANCELLED": return { status: "CANCELLED" };
-    case "COMPLETED": return { status: "COMPLETED" };
-    case "PAID": return { status: "OPEN", payments: { some: paid } };
-    case "PAYMENT_PENDING": return { status: "OPEN", payments: { some: pending, none: paid } };
+    case "PAYMENT_EXCEPTION": return { paymentExceptions: { some: { resolvedAt: null } } };
+    case "CANCELLED": return { ...clear, status: "CANCELLED" };
+    case "COMPLETED": return { ...clear, status: "COMPLETED" };
+    case "PAID": return { ...clear, status: "OPEN", payments: { some: paid }, procurement: { isNot: { status: "ON_HOLD" } } };
+    case "PAID_ON_HOLD": return { ...clear, status: "OPEN", payments: { some: paid }, procurement: { is: { status: "ON_HOLD" } } };
+    case "PAYMENT_PENDING": return { ...clear, status: "OPEN", payments: { some: pending, none: paid } };
     case "AWAITING_PAYMENT":
     case "EXPIRED": return {
-      status: "OPEN", expiresAt: state === "EXPIRED" ? { lte: now } : { gt: now },
+      ...clear, status: "OPEN", expiresAt: state === "EXPIRED" ? { lte: now } : { gt: now },
       payments: { none: { status: { in: ["PENDING", "SUCCEEDED"] } } },
     };
     default: return {};
   }
 }
 
-function present<T extends SummaryRow>({ status, payments, ...fields }: T, now: Date) {
-  const source = { status, payments, expiresAt: fields.expiresAt };
-  return { ...fields, state: orderState(source, now), canCancel: cancelReason(source, now) !== null };
+function present<T extends SummaryRow>({ status, payments, paymentExceptions, procurement, ...fields }: T, now: Date) {
+  const source = { status, payments, paymentExceptions, procurement, expiresAt: fields.expiresAt };
+  return { ...fields, state: orderState(source, now),
+    simulated: payments.some(({ provider }) => provider === "mock"), canCancel: cancelReason(source, now) !== null };
 }
 
 export async function listOrders(scope: Scope, query: Query) {
@@ -76,7 +82,7 @@ export async function listOrders(scope: Scope, query: Query) {
     const args = { where, orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }], skip: (page - 1) * pageSize, take: pageSize };
     const select = {
       id: true, number: true, totalCents: true, currency: true, status: true, createdAt: true, expiresAt: true,
-      payments: common.payments, item: { select: { productName: true, skuName: true } },
+      payments: common.payments, paymentExceptions: common.paymentExceptions, procurement: common.procurement, item: { select: { productName: true, skuName: true } },
     } satisfies Prisma.OrderSelect;
     const rows: SummaryRow[] = staff
       ? await tx.order.findMany({ ...args, select: { ...select, buyer: staffOrder.buyer } })

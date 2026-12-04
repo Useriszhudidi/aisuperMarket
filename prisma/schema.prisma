@@ -78,6 +78,7 @@ model User {
   accounts      Account[]
   auditLogs     AuditLog[]
   orders        Order[]
+  verifiedPaymentEvents PaymentEvent[]
 
   @@index([role, status])
 }
@@ -288,6 +289,7 @@ enum PaymentStatus {
 
 enum ProcurementStatus {
   PENDING
+  ON_HOLD
   PROCESSING
   PURCHASED
   FAILED
@@ -312,6 +314,8 @@ model Order {
   item               OrderItem?
   payments           Payment[]
   procurement        Procurement?
+  paymentEvents      PaymentEvent[]
+  paymentExceptions  PaymentException[]
 
   @@unique([buyerId, requestId])
   @@index([buyerId, createdAt, id])
@@ -366,6 +370,7 @@ model Payment {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   procurements  Procurement[]
+  receipt       PaymentReceipt?
 
   @@unique([provider, externalRef])
   @@unique([id, orderId, status])
@@ -383,9 +388,101 @@ model Procurement {
   supplierOffer   SupplierOffer     @relation(fields: [supplierOfferId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   status          ProcurementStatus @default(PENDING)
   actualCostCents Int?
+  holdReason      ProcurementHoldReason?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
   @@index([supplierOfferId])
   @@index([status, createdAt])
+}
+
+enum ProcurementHoldReason {
+  OFFER_UNAVAILABLE
+  COST_INCREASED
+}
+
+enum PaymentEventState {
+  SUCCEEDED
+  FAILED
+  CLOSED
+  UNKNOWN
+}
+
+enum PaymentEventOutcome {
+  VERIFIED
+  EXCEPTION
+  IGNORED
+}
+
+enum PaymentExceptionReason {
+  UNKNOWN_ORDER
+  ORDER_MISMATCH
+  MERCHANT_MISMATCH
+  AMOUNT_MISMATCH
+  CURRENCY_MISMATCH
+  REFERENCE_CONFLICT
+  DUPLICATE_PAYMENT
+  LATE_PAYMENT
+  STATUS_UNKNOWN
+}
+
+model PaymentEvent {
+  id              String               @id @default(cuid())
+  provider        String
+  merchantRef     String
+  eventKey        String
+  externalRef     String
+  claimedOrderId  String
+  orderNumber     String
+  orderId         String?
+  order           Order?               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  reviewerId      String?
+  reviewer        User?                @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  state           PaymentEventState
+  outcome         PaymentEventOutcome
+  payloadDigest   String
+  evidenceType    String?
+  evidenceRef     String?
+  amountCents     Int?
+  currencyCode    String?
+  receivedAt      DateTime?
+  createdAt       DateTime             @default(now())
+  receipt         PaymentReceipt?
+  exception       PaymentException?
+
+  @@unique([provider, merchantRef, eventKey])
+  @@index([orderId, createdAt])
+  @@index([provider, merchantRef, externalRef])
+  @@index([outcome, createdAt])
+}
+
+model PaymentReceipt {
+  id           String     @id @default(cuid())
+  provider     String
+  merchantRef  String
+  externalRef  String
+  amountCents  Int
+  currencyCode String
+  receivedAt   DateTime
+  firstEventId String     @unique
+  firstEvent   PaymentEvent @relation(fields: [firstEventId], references: [id], onDelete: Restrict)
+  paymentId    String?    @unique
+  payment      Payment?   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  createdAt    DateTime   @default(now())
+
+  @@unique([provider, externalRef])
+}
+
+model PaymentException {
+  id         String                 @id @default(cuid())
+  eventId    String                 @unique
+  event      PaymentEvent           @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  orderId    String?
+  order      Order?                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  reason     PaymentExceptionReason
+  resolvedAt DateTime?
+  createdAt  DateTime               @default(now())
+
+  @@index([orderId, resolvedAt])
+  @@index([resolvedAt, createdAt])
 }

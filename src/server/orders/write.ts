@@ -4,12 +4,13 @@ import { db } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { cancelReason } from "@/lib/orders/state";
 import type { CheckoutInput } from "@/lib/orders/validation";
+import { lockOrder } from "./lock";
 import { assertActiveBuyer, assertCheckoutOpen, confirmationFor, confirmationMatches, loadCheckoutCandidate } from "./checkout";
 
-async function transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>, retryDuplicate = false) {
+async function transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>, retryDuplicate = false, isolationLevel: Prisma.TransactionIsolationLevel = "Serializable") {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await db.$transaction(run, { isolationLevel: "Serializable" });
+      return await db.$transaction(run, { isolationLevel });
     } catch (error) {
       if (!(error instanceof Prisma.PrismaClientKnownRequestError) ||
           (error.code !== "P2034" && !(retryDuplicate && error.code === "P2002"))) throw error;
@@ -58,19 +59,18 @@ export async function submitOrder(buyerId: string, input: CheckoutInput) {
 
 export async function cancelOrder(buyerId: string, id: string) {
   return transaction(async (tx) => {
+    if (!await lockOrder(tx, id, buyerId)) throw new HttpError(404, "订单不存在。");
     await assertActiveBuyer(tx, buyerId);
-    // All future payment writers must acquire this parent lock before reading or changing payment state.
-    const locked = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "Order" WHERE id = ${id} AND "buyerId" = ${buyerId} FOR UPDATE
-    `;
-    if (locked.length !== 1) throw new HttpError(404, "订单不存在。");
     const order = await tx.order.findUniqueOrThrow({
-      where: { id }, select: { status: true, expiresAt: true, payments: { select: { status: true } } },
+      where: { id }, select: {
+        status: true, expiresAt: true, payments: { select: { status: true } },
+        paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
+      },
     });
     if (order.status === "CANCELLED") return { id };
     const now = new Date();
     const reason = cancelReason(order, now);
-    if (!reason) throw new HttpError(409, "订单存在待核验付款、已到账或已完成，无法直接取消。");
+    if (!reason) throw new HttpError(409, "订单有待核验款项、支付异常或已完成状态，无法直接取消。");
 
     await tx.order.update({
       where: { id, status: "OPEN" }, data: { status: "CANCELLED", cancelledAt: now, cancelReason: reason },
@@ -80,5 +80,5 @@ export async function cancelOrder(buyerId: string, id: string) {
       actorId: buyerId, entity: "orders", entityId: id, action: "CANCEL", change: { status: "CANCELLED", reason },
     } });
     return { id };
-  });
+  }, false, "ReadCommitted");
 }

@@ -7,6 +7,8 @@ export default defineConfig({
     environment: "node",
     include: ["tests/integration/**/*.test.ts"],
     setupFiles: ["tests/integration/setup.ts"],
+    // Suites share one isolated database. Concurrency is exercised within individual cases.
+    fileParallelism: false,
     testTimeout: 15000,
   },
 });

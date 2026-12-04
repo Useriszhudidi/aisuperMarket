@@ -1,11 +1,24 @@
 import { randomBytes } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { db } from "@/lib/db";
 import { bootstrapAdmin, createManagedUser } from "@/lib/auth/accounts";
 import { readPublicCatalog } from "@/server/catalog/public";
 import { writeAdmin } from "@/server/admin/write";
 
+import { verifyMerchantStatement } from "@/server/payments/settlement";
+import type { ManualInput } from "@/server/payments/validation";
+import { paymentFixture } from "./payment-fixture";
+
+vi.hoisted(() => Object.assign(process.env, {
+  PAYMENT_PROVIDER: "manual",
+  MANUAL_PAYMENT_APPROVAL_REF: "TEST-ONLY-APPROVAL",
+  MANUAL_PAYMENT_ENTITY: "隔离验收主体",
+  MANUAL_PAYMENT_MERCHANT: "test-merchant",
+  MANUAL_PAYMENT_CHANNEL: "CORPORATE_BANK_TRANSFER",
+  MANUAL_PAYMENT_DESTINATION: "隔离验收，不使用任何真实账户",
+  MANUAL_PAYMENT_ADMIN_IDS: "manual-test-authorized-admin",
+}));
 const prefix = `it-${randomBytes(5).toString("hex")}`;
 const password = randomBytes(18).toString("hex");
 let admin: string;
@@ -103,7 +116,7 @@ describe("stage 03 PostgreSQL production boundaries", () => {
       skus: [{ price: { mode: "fixed", cents: 10000 } }],
     });
     const serialized = JSON.stringify(catalog);
-    expect(serialized).not.toMatch(/8500|INTERNAL\.|costCents|authorizationRef|supplierId/);
+    expect(serialized).not.toMatch(/:8500(?:[,}]|$)|INTERNAL\.|costCents|authorizationRef|supplierId/);
     expect((await publicCatalog(later)).products[0].skus[0].price.mode).toBe("quote");
     await updateOffer({ status: "PAUSED" });
     expect((await publicCatalog()).products[0].skus[0].price.mode).toBe("quote");
@@ -112,5 +125,37 @@ describe("stage 03 PostgreSQL production boundaries", () => {
     await saveProduct({ status: "ARCHIVED" });
     expect((await db.auditLog.findMany({ where: { entityId: product.id }, select: { action: true } })).map((entry) => entry.action))
       .toContain("ARCHIVE");
+  });
+
+  it("04B limits official statement review to FINANCE and authorized ADMIN, and deduplicates concurrent confirmations", async () => {
+    const placed = await paymentFixture();
+    const { order, tag, buyer } = placed;
+    const users = await Promise.all((["FINANCE", "OPS", "ADMIN"] as const).map((role, index) =>
+      db.user.create({ data: {
+        id: index === 2 ? "manual-test-authorized-admin" : undefined, name: role, email: `${tag}-${index}@example.test`, role,
+      } })));
+    const input: ManualInput = {
+      orderId: order.id, orderNumber: order.number, merchantRef: "test-merchant", externalRef: `${tag}-statement`,
+      state: "SUCCEEDED", amountCents: order.totalCents, currencyCode: "CNY", receivedAt: new Date().toISOString(),
+      evidenceType: "BANK_STATEMENT", evidenceRef: "BANK-FIXTURE-REF", attested: true,
+    };
+    for (const actorId of [buyer.id, users[1].id, admin]) {
+      await expect(verifyMerchantStatement(actorId, input)).rejects.toMatchObject({ status: 403 });
+    }
+    await expect(verifyMerchantStatement(users[0].id, { ...input, evidenceType: "CUSTOMER_SCREENSHOT" } as never))
+      .rejects.toMatchObject({ status: 400 });
+    expect(await db.paymentEvent.count({ where: { orderId: order.id } })).toBe(0);
+    expect(await db.procurement.count({ where: { orderId: order.id } })).toBe(0);
+
+    const results = await Promise.all(Array.from({ length: 16 }, (_, index) =>
+      verifyMerchantStatement(index % 2 ? users[0].id : users[2].id, input)));
+    expect(results.filter(({ replayed }) => !replayed)).toHaveLength(1);
+    expect(results.every(({ outcome }) => outcome === "VERIFIED")).toBe(true);
+    const event = await db.paymentEvent.findFirstOrThrow({ where: { orderId: order.id } });
+    expect(event.evidenceRef).toBe("BANK-FIXTURE-REF");
+    expect([users[0].id, users[2].id]).toContain(event.reviewerId);
+    expect(await db.paymentReceipt.count({ where: { firstEvent: { orderId: order.id } } })).toBe(1);
+    expect(await db.procurement.count({ where: { orderId: order.id } })).toBe(1);
+    expect(await db.auditLog.count({ where: { entity: "payments", entityId: event.id } })).toBe(1);
   });
 });

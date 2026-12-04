@@ -10,7 +10,7 @@ export const orderMoney = (cents: number) => `¥${formatYuan(cents)}`;
 
 export function OrderStatusLabel({ state }: { state: OrderState }) {
   const tone = state === "PAID" || state === "COMPLETED" ? "ACTIVE"
-    : state === "PAYMENT_PENDING" || state === "EXPIRED" ? "PAUSED" : state;
+    : state === "PAYMENT_PENDING" || state === "EXPIRED" || state === "PAID_ON_HOLD" || state === "PAYMENT_EXCEPTION" ? "PAUSED" : state;
   return <span className="admin-state" data-state={tone}>{orderStateLabels[state]}</span>;
 }
 
