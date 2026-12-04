@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Icon } from "@/components/market/icon";
+import { ProductOptions } from "@/components/market/product-options";
+import { CatalogLoading, PreviewNote } from "@/components/market/ui";
+import { marketUrl } from "@/lib/catalog/search";
+import { getCatalog } from "@/lib/catalog/source";
+import { categories, scenarios } from "@/lib/catalog/types";
+
+type Props = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ sku?: string | string[] }>;
+};
+export const metadata: Metadata = { title: "商品详情" };
+
+async function ProductContent({ params, searchParams }: Props) {
+  const [{ slug }, query, catalog] = await Promise.all([params, searchParams, getCatalog()]);
+  const product = catalog.products.find((item) => item.slug === slug);
+  if (!product) notFound();
+  const category = categories.find(({ id }) => id === product.category);
+  const initialSku = product.skus.find(({ id }) => id === query.sku)?.id ?? product.skus[0].id;
+
+  return <div className="wrap page-space">
+    <nav className="breadcrumbs" aria-label="当前位置"><Link href="/">首页</Link><Icon name="chevron" size={13} />
+      <Link href="/market">全部商品</Link><Icon name="chevron" size={13} />
+      <span aria-current="page">{product.name}</span></nav>
+    <header className="page-heading detail-heading">
+      <Link className="category-label" href={marketUrl({ category: product.category })}>{category?.name}</Link>
+      <h1>{product.name}</h1><p>{product.summary}</p>
+      {catalog.preview && <PreviewNote>开发样例 · {product.deliveryType}</PreviewNote>}
+    </header>
+    <div className="detail-grid">
+      <ProductOptions key={`${slug}/${initialSku}`} name={product.name} skus={product.skus} artwork={product.artwork}
+        preview={catalog.preview} initialSku={initialSku} />
+      <section className="detail-panel product-overview" aria-labelledby="overview-heading">
+        <h2 id="overview-heading">商品介绍</h2><p>{product.description}</p>
+        <h3>适用人群</h3><p>{product.audience}</p>
+        <div className="detail-scenarios" aria-label="适用场景">{scenarios.filter(({ id }) => product.scenarios.includes(id))
+          .map(({ id, name }) => <Link key={id} href={marketUrl({ scenario: id })}>{name}<Icon name="chevron" size={13} /></Link>)}</div>
+      </section>
+    </div>
+  </div>;
+}
+
+export default function ProductPage(props: Props) {
+  return <Suspense fallback={<CatalogLoading detail />}><ProductContent {...props} /></Suspense>;
+}

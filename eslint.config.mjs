@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Locally installed stage 02 design toolkit.
+    ".agents/skills/design-taste-frontend/**",
   ]),
 ]);
 

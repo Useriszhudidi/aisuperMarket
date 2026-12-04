@@ -1,0 +1,51 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { formatYuan } from "@/lib/catalog/format";
+import type { Price as SkuPrice } from "@/lib/catalog/types";
+import { Icon, type IconName } from "./icon";
+
+export function TextLink({ href, children }: { href: string; children: ReactNode }) {
+  return <Link className="text-link" href={href}>{children}<Icon name="arrow" size={17} /></Link>;
+}
+
+export function Search({ id, defaultValue = "", extra }: { id: string; defaultValue?: string; extra?: ReactNode }) {
+  return (
+    <form className="search-box" action="/market" role="search" aria-label={id === "catalog-search" ? "搜索当前目录" : "全站商品搜索"}>
+      <label className="sr-only" htmlFor={id}>搜索商品</label>
+      <Icon name="search" size={19} />
+      <input type="search" id={id} name="q" placeholder="搜索商品、场景或关键词" maxLength={100} defaultValue={defaultValue} />
+      {extra}
+      <button type="submit" className="search-submit">搜索</button>
+    </form>
+  );
+}
+
+export function Price({ price, from = false }: { price?: SkuPrice; from?: boolean }) {
+  if (price?.mode !== "fixed") return <span className="price quote">获取报价</span>;
+
+  return <span className="price"><span className="currency">¥</span>{formatYuan(price.cents)}
+    <span className="billing"> / {price.billing}{from ? "起" : ""}</span></span>;
+}
+
+export function PreviewNote({ children = "开发样例 · 商品和价格仅用于界面预览" }: { children?: ReactNode }) {
+  return <p className="preview-note"><Icon name="info" size={15} />{children}</p>;
+}
+
+export function StatePanel({ icon = "search", title, description, action, kind = "empty", heading: Heading = "h2" }: {
+  icon?: IconName; title: string; description: string; action?: ReactNode; kind?: "empty" | "error"; heading?: "h1" | "h2";
+}) {
+  return <section className={`state-panel ${kind === "error" ? "state-error" : ""}`} role={kind === "error" ? "alert" : undefined}>
+    <span className="state-icon"><Icon name={icon} size={25} /></span>
+    <Heading>{title}</Heading><p>{description}</p>{action}
+  </section>;
+}
+
+export function CatalogLoading({ detail = false }: { detail?: boolean }) {
+  return <div className="wrap page-space" role="status" aria-busy="true">
+    <span className="sr-only">正在加载商品</span>
+    <div className="skeleton-line" aria-hidden="true" />
+    <div className={detail ? "skeleton-detail" : "product-grid"} aria-hidden="true">
+      {Array.from({ length: detail ? 2 : 4 }, (_, index) => <div className="skeleton-card" key={index}><span /><span /><span /></div>)}
+    </div>
+  </div>;
+}
