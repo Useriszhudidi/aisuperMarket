@@ -6,7 +6,7 @@ import { mockPaymentEnabled } from "@/server/payments/config";
 
 export type Tx = Prisma.TransactionClient;
 export const canOperateFulfillment = (role: Role) => role === "OPS" || role === "ADMIN";
-export const frozenRefunds = ["REQUESTED", "APPROVED", "PROCESSING", "SUCCEEDED"] as const;
+export const frozenRefunds = ["REQUESTED", "APPROVED", "PROCESSING", "FAILED", "SUCCEEDED"] as const;
 export const fulfillmentOrder = {
   id: true, buyerId: true, status: true, totalCents: true, currency: true, createdAt: true,
   item: true, recipient: { select: { confirmedAt: true } },
@@ -15,12 +15,12 @@ export const fulfillmentOrder = {
   paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
   payments: { where: { status: "SUCCEEDED" }, select: {
     id: true, provider: true, verifiedAt: true, currency: true, receivedCents: true,
-    receipt: { select: { amountCents: true, currencyCode: true, firstEvent: { select: { orderId: true, outcome: true } } } },
+    receipt: { select: { id: true, provider: true, merchantRef: true, externalRef: true, amountCents: true, currencyCode: true, firstEvent: { select: { orderId: true, outcome: true } } } },
   } },
 } satisfies Prisma.OrderSelect;
 export type FulfillmentOrder = Prisma.OrderGetPayload<{ select: typeof fulfillmentOrder }>;
 
-export async function withFulfillmentOrder<T>(actorId: string, orderId: string, access: "staff" | "owner",
+export async function withFulfillmentOrder<T>(actorId: string, orderId: string, access: "staff" | "owner" | ((role: Role, id: string) => boolean),
   run: (tx: Tx, order: FulfillmentOrder, role: Role) => Promise<T>,
 ) {
   for (let attempt = 0; ; attempt++) {
@@ -28,7 +28,8 @@ export async function withFulfillmentOrder<T>(actorId: string, orderId: string, 
       return await db.$transaction(async (tx) => {
         if (!await lockOrder(tx, orderId, access === "owner" ? actorId : undefined)) throw new HttpError(404, "订单不存在。");
         const actor = await tx.user.findUnique({ where: { id: actorId, status: "ACTIVE" }, select: { role: true } });
-        if (!actor || (access === "staff" && !canOperateFulfillment(actor.role))) throw new HttpError(403, "无权执行此操作。");
+        if (!actor || (access === "staff" && !canOperateFulfillment(actor.role)) ||
+            (typeof access === "function" && !access(actor.role, actorId))) throw new HttpError(403, "无权执行此操作。");
         const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, select: fulfillmentOrder });
         return await run(tx, order, actor.role);
       }, { isolationLevel: "ReadCommitted", timeout: 12_000 });
@@ -50,8 +51,8 @@ export function trustedPayment(order: FulfillmentOrder) {
   return { ...payment, simulated: payment.provider === "mock" };
 }
 
-export function blockFulfillment(order: FulfillmentOrder) {
-  if (order.refunds.length) return "订单存在退款冻结。";
+export function blockFulfillment(order: FulfillmentOrder, ignoreRefund = false) {
+  if (!ignoreRefund && order.refunds.length) return "订单存在退款冻结。";
   if (order.procurement?.spends.length) return "采购支出存在待核查记录。";
   if (order.paymentExceptions.length) return "订单存在待核验款项。";
   return null;

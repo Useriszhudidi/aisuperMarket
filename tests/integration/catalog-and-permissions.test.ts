@@ -6,6 +6,8 @@ import { bootstrapAdmin, createManagedUser } from "@/lib/auth/accounts";
 import { readPublicCatalog } from "@/server/catalog/public";
 import { writeAdmin } from "@/server/admin/write";
 
+import { decideRefund, executeRefund, verifyManualRefund } from "@/server/aftercare/refunds";
+import { requestRefundReview } from "@/server/aftercare/support";
 import { updateProcurement } from "@/server/fulfillment/procurement";
 import { verifyMerchantStatement } from "@/server/payments/settlement";
 import type { ManualInput } from "@/server/payments/validation";
@@ -19,6 +21,7 @@ vi.hoisted(() => Object.assign(process.env, {
   MANUAL_PAYMENT_CHANNEL: "CORPORATE_BANK_TRANSFER",
   MANUAL_PAYMENT_DESTINATION: "隔离验收，不使用任何真实账户",
   MANUAL_PAYMENT_ADMIN_IDS: "manual-test-authorized-admin",
+  MANUAL_REFUND_APPROVAL_REF: "TEST-ONLY-REFUND-CHANNEL",
 }));
 const prefix = `it-${randomBytes(5).toString("hex")}`;
 const password = randomBytes(18).toString("hex");
@@ -181,5 +184,34 @@ describe("stage 03 PostgreSQL production boundaries", () => {
     expect(await db.procurementAttempt.findUnique({ where: { id: started.attemptId } })).toMatchObject({
       plannedCostCents: 4000, actualCostCents: 4900, simulated: false,
     });
+  });
+
+  it("requires approved finance and independent formal channel evidence to credit a manual refund", async () => {
+    const { order, buyer, tag } = await paymentFixture();
+    const originalExternalRef = `${tag}-manual-paid`;
+    await verifyMerchantStatement(finance, {
+      orderId: order.id, orderNumber: order.number, merchantRef: "test-merchant", externalRef: originalExternalRef,
+      state: "SUCCEEDED", amountCents: order.totalCents, currencyCode: "CNY", receivedAt: new Date().toISOString(),
+      evidenceType: "BANK_STATEMENT", evidenceRef: "TEST-ONLY-PAID", attested: true,
+    });
+    const { id } = await requestRefundReview(buyer.id, order.id, { reason: "QUALITY" });
+    const input = { action: "approve", note: "隔离正式商户演示审批" } as const;
+    await expect(decideRefund(admin, id, input)).rejects.toMatchObject({ status: 403 });
+    await decideRefund(finance, id, input);
+    const requestKey = randomUUID();
+    await executeRefund(finance, id, requestKey);
+    expect(await db.refund.findUnique({ where: { id } })).toMatchObject({ status: "PROCESSING" });
+    expect(await db.refundTransfer.count({ where: { refundId: id } })).toBe(0);
+    const observed = {
+      requestKey, orderId: order.id, originalExternalRef, merchantRef: "test-merchant", externalRef: `${tag}-formal-refund`,
+      amountCents: order.totalCents, currencyCode: "CNY", status: "SUCCEEDED", occurredAt: new Date().toISOString(),
+    } as const;
+    await expect(verifyManualRefund(ops, id, observed, "TEST-OFFICIAL-STATEMENT")).rejects.toMatchObject({ status: 403 });
+    await verifyManualRefund(finance, id, { ...observed, merchantRef: "wrong-merchant" }, "TEST-OFFICIAL-STATEMENT");
+    expect(await db.refundTransfer.count({ where: { refundId: id } })).toBe(0);
+    const listed = await db.user.findUniqueOrThrow({ where: { id: "manual-test-authorized-admin" } });
+    await verifyManualRefund(listed.id, id, observed, "TEST-OFFICIAL-STATEMENT");
+    expect(await db.refund.findUnique({ where: { id } })).toMatchObject({ status: "SUCCEEDED", simulated: false });
+    expect(await db.refundTransfer.count({ where: { refundId: id, credited: true, simulated: false } })).toBe(1);
   });
 });

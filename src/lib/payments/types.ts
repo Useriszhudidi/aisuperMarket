@@ -21,7 +21,15 @@ export type PaymentIntent = {
   createdAt: Date;
 };
 
-export type RefundObservation = { status: "PENDING" | "SUCCEEDED" | "FAILED" | "UNKNOWN"; externalRef?: string };
+export type RefundIntent = {
+  requestKey: string; orderId: string; merchantRef: string; originalExternalRef: string;
+  amountCents: number; currencyCode: "CNY";
+};
+export type RefundObservation = Omit<RefundIntent, "currencyCode"> & {
+  status: "PENDING" | "SUCCEEDED" | "FAILED" | "UNKNOWN";
+  externalRef: string; currencyCode: string; occurredAt: string;
+};
+export type RefundResult = RefundObservation | { status: "UNKNOWN" };
 
 export type PaymentCreation = { kind: "SIGNED_NOTIFICATION"; rawBody: string; signature: string }
   | { kind: "REDIRECT"; url: string }
@@ -32,6 +40,6 @@ export interface PaymentProvider {
   create(intent: PaymentIntent): Promise<PaymentCreation>;
   query(externalRef: string): Promise<PaymentQuery>;
   verifyNotification(rawBody: string, signature: string | null): Promise<PaymentStatusObservation>;
-  refund(request: { externalRef: string; amountCents: number; refundKey: string }): Promise<RefundObservation>;
-  queryRefund(refundKey: string): Promise<RefundObservation>;
+  refund(intent: RefundIntent): Promise<RefundResult>;
+  queryRefund(requestKey: string): Promise<RefundResult>;
 }

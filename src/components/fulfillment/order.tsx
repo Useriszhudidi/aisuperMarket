@@ -1,5 +1,6 @@
-import { AcceptForm, ProtectedAccess, RecipientForm, RefundRequestForm } from "./forms";
-import { PreviewNote } from "@/components/market/ui";
+import { AcceptForm, ProtectedAccess, RecipientForm } from "./forms";
+import { refundLabels } from "@/lib/aftercare/labels";
+import { PreviewNote, TextLink } from "@/components/market/ui";
 import { orderDate } from "@/components/orders/details";
 import { deliveryEventLabels, deliveryKindLabels, deliveryStatusLabels, procurementStatusLabels } from "@/lib/fulfillment/labels";
 import { ownedFulfillment } from "@/server/fulfillment/read";
@@ -47,9 +48,10 @@ export async function OrderFulfillment({ buyerId, id }: { buyerId: string; id: s
         <AcceptForm id={id} versionId={latest.id} physical={physical} />}
     </section>}
     <section className="form-panel"><h2>售后</h2>
-      {frozen ? <PreviewNote>{refunded ? "退款已确认。" : "退款诉求已登记，等待人工核查。"}</PreviewNote> : <details>
-        <summary>退款诉求</summary><RefundRequestForm id={id} />
-      </details>}
+      {frozen ? <>
+        <PreviewNote>{refundLabels[order.refunds[0].status]}</PreviewNote>
+        {order.refunds[0].ticketId && <TextLink href={`/account/support/${order.refunds[0].ticketId}`}>查看退款进度</TextLink>}
+      </> : <TextLink href={`/account/support?order=${id}&kind=REFUND#new-ticket`}>申请整单退款</TextLink>}
     </section>
   </div>;
 }

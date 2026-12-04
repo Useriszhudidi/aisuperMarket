@@ -1,3 +1,4 @@
+import type { Role } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { authConfig } from "@/lib/auth/config";
@@ -10,14 +11,16 @@ export const privateHeaders = { "Cache-Control": "private, no-store", "X-Content
 export type FulfillmentRoute = { params: Promise<{ id: string; operation: string }> };
 
 export async function fulfillmentRequest(request: Request, context: FulfillmentRoute,
-  perform: (actorId: string, orderId: string, operation: string) => Promise<Response>, staff = false,
+  perform: (actorId: string, orderId: string, operation: string) => Promise<Response>, staff: boolean | ((role: Role, id: string, operation: string) => boolean) = false,
 ) {
   try {
     assertOrigin(request, authConfig.origin);
     const viewer = await getViewer(request.headers);
     if (!viewer) throw new HttpError(401, "请先登录。");
-    if (staff && !canOperateFulfillment(viewer.role)) throw new HttpError(403, "无权执行此操作。");
     const { id, operation } = await context.params;
+    if (typeof staff === "function" ? !staff(viewer.role, viewer.id, operation) : staff && !canOperateFulfillment(viewer.role)) {
+      throw new HttpError(403, "无权执行此操作。");
+    }
     if (!orderReference.safeParse(id).success) throw new HttpError(404, "订单不存在。");
     return await perform(viewer.id, id, operation);
   } catch (error) {

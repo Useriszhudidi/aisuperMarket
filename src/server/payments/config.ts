@@ -13,8 +13,9 @@ export const manualChannel = env.PAYMENT_PROVIDER === "manual" ? {
 
 const authorizedAdmins = new Set((env.MANUAL_PAYMENT_ADMIN_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean));
 export const canViewPayments = (role: Role) => role === "FINANCE" || role === "ADMIN";
-export const canVerifyManual = (role: Role, id: string) =>
-  manualChannel !== null && (role === "FINANCE" || (role === "ADMIN" && authorizedAdmins.has(id)));
+export const canManageFunds = (role: Role, id: string) => role === "FINANCE" || (role === "ADMIN" && authorizedAdmins.has(id));
+export const canVerifyManual = (role: Role, id: string) => manualChannel !== null && canManageFunds(role, id);
+export const manualRefundEnabled = manualChannel !== null && Boolean(env.MANUAL_REFUND_APPROVAL_REF);
 
 export const manualChannelLabels = {
   CORPORATE_BANK_TRANSFER: "对公银行转账",

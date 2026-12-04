@@ -85,16 +85,16 @@ it("holds expensive or revoked supply and can choose a compliant alternative wit
   });
 });
 
-it("records a refund request during an active attempt and preserves spend without allowing delivery", async () => {
+it("records a refund request during an active attempt and reconciles spend without allowing delivery", async () => {
   const placed = await paymentFixture();
   const ops = await actor();
   const attemptId = await begin(placed, ops.id);
   const { buyer, order } = placed;
   const requests = await Promise.all(Array.from({ length: 4 }, () => requestRefundReview(buyer.id, order.id, { reason: "NOT_DELIVERED" })));
   expect(new Set(requests.map(({ id }) => id)).size).toBe(1);
-  expect(await updateProcurement(ops.id, order.id, confirm(attemptId))).toMatchObject({ status: "ON_HOLD" });
+  expect(await updateProcurement(ops.id, order.id, confirm(attemptId))).toMatchObject({ status: "PURCHASED" });
   expect(await db.procurementAttempt.findUnique({ where: { id: attemptId } })).toMatchObject({
-    status: "SPEND_EXCEPTION", actualCostCents: 3950,
+    status: "PURCHASED", actualCostCents: 3950,
   });
   await expect(recordDelivery(ops.id, order.id, handover())).rejects.toMatchObject({ status: 409 });
   await expect(updateProcurement(ops.id, order.id, claim(placed.offer.id))).rejects.toMatchObject({ status: 409 });

@@ -54,3 +54,8 @@
 .fulfillment-timeline p { margin: 4px 0; }
 .fulfillment-sensitive { white-space: pre-wrap; }
 .fulfillment-stack summary { cursor: pointer; min-height: 28px; }
+
+.aftercare-form { display: grid; gap: var(--space-3); margin-block-start: var(--space-3); }
+.aftercare-form > .button { justify-self: start; }
+.aftercare-details summary { cursor: pointer; }
+.aftercare-thread { white-space: pre-wrap; overflow-wrap: anywhere; }

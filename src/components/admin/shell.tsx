@@ -9,7 +9,7 @@ import { titles } from "@/server/admin/read";
 import { resources, type Resource } from "@/server/admin/validation";
 
 export function AdminShell({ role, current, title, children }: {
-  role: Role; current?: Resource | "orders" | "payments" | "procurement" | "deliveries"; title: string; children: ReactNode;
+  role: Role; current?: Resource | "orders" | "payments" | "procurement" | "deliveries" | "support" | "refunds"; title: string; children: ReactNode;
 }) {
   return <div className="wrap page-space admin-shell">
     <aside className="admin-sidebar">
@@ -20,6 +20,8 @@ export function AdminShell({ role, current, title, children }: {
         {canViewPayments(role) && <Link href="/admin/payments" aria-current={current === "payments" ? "page" : undefined}>支付管理</Link>}
         <Link href="/admin/procurement" aria-current={current === "procurement" ? "page" : undefined}>采购任务</Link>
         {canOperateFulfillment(role) && <Link href="/admin/deliveries" aria-current={current === "deliveries" ? "page" : undefined}>交付管理</Link>}
+        <Link href="/admin/support" aria-current={current === "support" ? "page" : undefined}>售后管理</Link>
+        <Link href="/admin/refunds" aria-current={current === "refunds" ? "page" : undefined}>退款管理</Link>
         {resources.filter((resource) => resource === "users" ? canManageUsers(role) : canManageCatalog(role))
           .map((resource) => <Link key={resource} href={`/admin/${resource}`} aria-current={current === resource ? "page" : undefined}>{titles[resource]}</Link>)}
         <Link href="/account">个人中心</Link>

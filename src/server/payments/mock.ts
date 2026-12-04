@@ -1,8 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { authConfig } from "@/lib/auth/config";
 import { db } from "@/lib/db";
+import { merchantObservation } from "@/lib/aftercare/validation";
 import { HttpError } from "@/lib/http";
-import type { PaymentIntent, PaymentProvider, PaymentQuery } from "@/lib/payments/types";
+import type { PaymentIntent, PaymentProvider, PaymentQuery, RefundIntent, RefundObservation, RefundResult } from "@/lib/payments/types";
 import { mockMerchant, mockPaymentEnabled } from "./config";
 import { completeObservation } from "./validation";
 
@@ -51,13 +52,36 @@ export class MockPaymentProvider implements PaymentProvider {
     return parsed.data;
   }
 
-  async refund(): Promise<never> {
+  async refund(intent: RefundIntent): Promise<RefundResult> {
     assertMockEnabled();
-    throw new HttpError(501, "退款将在后续阶段提供。");
+    if (intent.merchantRef !== mockMerchant) throw new HttpError(409, "退款渠道不匹配。");
+    const observation: RefundObservation = {
+      ...intent, status: "SUCCEEDED", externalRef: `mock-refund-${intent.requestKey}`, occurredAt: new Date().toISOString(),
+    };
+    const row = await db.mockRefundTransfer.upsert({
+      where: { requestKey: intent.requestKey }, create: { requestKey: intent.requestKey, payload: observation }, update: {},
+    });
+    return merchantObservation.parse(row.payload);
   }
 
-  async queryRefund(): Promise<never> {
+  async queryRefund(requestKey: string): Promise<RefundResult> {
     assertMockEnabled();
-    throw new HttpError(501, "退款查询将在后续阶段提供。");
+    const row = await db.mockRefundTransfer.findUnique({ where: { requestKey } });
+    return row ? merchantObservation.parse(row.payload) : { status: "UNKNOWN" };
   }
+
+  async verifyRefundNotification(rawBody: string, signature: string | null) {
+    const expected = signMockRefundNotification(rawBody);
+    if (!signature || !/^[a-f0-9]{64}$/.test(signature) ||
+        !timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"))) {
+      throw new HttpError(403, "退款通知签名无效。");
+    }
+    try { return merchantObservation.parse(JSON.parse(rawBody)); }
+    catch { throw new HttpError(400, "退款通知格式无效。"); }
+  }
+}
+
+export function signMockRefundNotification(rawBody: string) {
+  assertMockEnabled();
+  return createHmac("sha256", authConfig.secret).update("ai-market.mock-refund.v1\0").update(rawBody).digest("hex");
 }

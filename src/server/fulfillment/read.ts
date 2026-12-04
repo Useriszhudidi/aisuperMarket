@@ -119,7 +119,7 @@ export function ownedFulfillment(buyerId: string, id: string) {
     payments: { where: paid, select: { verifiedAt: true, provider: true } },
     procurement: { select: { status: true, purchasedAt: true, spends: { where: { exception: true }, take: 1, select: { id: true } }, _count: { select: { attempts: true } },
       attempts: { where: { status: "UNKNOWN" }, take: 1, select: { status: true } } } },
-    refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } },
+    refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true, ticketId: true } },
     delivery: { select: { status: true, deliveredAt: true, acceptedAt: true,
       versions: { orderBy: { version: "desc" }, select: clientVersion } } },
   } });

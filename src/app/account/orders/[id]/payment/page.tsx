@@ -20,6 +20,8 @@ const descriptions = {
   AWAITING_DELIVERY: "已确认履约安排，请查看订单交付进度。",
   AWAITING_ACCEPTANCE: "商品已交付，请在订单中确认验收。",
   PAYMENT_EXCEPTION: "付款需要人工核查，请勿重复付款。",
+  REFUND_PENDING: "已登记整单退款申请，请在售后查看进度。",
+  REFUNDED: "渠道已核验整单退款。",
   EXPIRED: "订单已过期。已付款时，请等待渠道核查。",
   CANCELLED: "该订单已取消。已付款时，请等待渠道核查。",
   COMPLETED: "该订单已完成。",

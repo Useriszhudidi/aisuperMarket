@@ -1,5 +1,6 @@
 import type { z } from "zod";
-import type { DeliveryInput, recipientInput, refundRequestInput } from "@/lib/fulfillment/validation";
+import type { DeliveryInput, recipientInput } from "@/lib/fulfillment/validation";
+import { checkProcurementOffer } from "@/server/payments/fulfillment";
 import { HttpError } from "@/lib/http";
 import { openSealed, seal } from "./crypto";
 import { audit, blockFulfillment, trustedPayment, withFulfillmentOrder } from "./transaction";
@@ -29,6 +30,15 @@ export async function recordDelivery(actorId: string, orderId: string, input: De
 
     const blocked = blockFulfillment(order);
     if (blocked) throw new HttpError(409, blocked);
+    const released = await tx.refund.findFirst({ where: { orderId, status: { in: ["REJECTED", "WITHDRAWN"] } }, select: { id: true } });
+    if (released) {
+      const purchased = await tx.procurementAttempt.findFirst({ where: { procurementId: order.procurement.id, status: "PURCHASED" },
+        select: { supplierOfferId: true, actualCostCents: true } });
+      if (!purchased || !order.item || "reason" in await checkProcurementOffer(tx,
+        { ...order.item, supplierOfferId: purchased.supplierOfferId }, new Date(), payment.simulated, purchased.actualCostCents ?? undefined)) {
+        throw new HttpError(409, "退款解除后供货资格需重新核查。");
+      }
+    }
     const { event, secretKind, secret, evidenceRef, instructions } = input;
     const supplement = event === "SUPPLEMENT";
     if (order.status !== "OPEN" && !(order.status === "COMPLETED" && supplement)) throw new HttpError(409, "订单当前不可交付。");
@@ -141,13 +151,4 @@ export async function readDeliverySecret(actorId: string, orderId: string, versi
   });
 }
 
-export async function requestRefundReview(actorId: string, orderId: string, input: z.infer<typeof refundRequestInput>) {
-  return withFulfillmentOrder(actorId, orderId, "owner", async (tx, order) => {
-    trustedPayment(order);
-    if (order.refunds.length) return { id: order.refunds[0].id, replayed: true };
-    if (order.status === "CANCELLED") throw new HttpError(409, "订单当前不可登记退款诉求。");
-    const refund = await tx.refund.create({ data: { orderId, requesterId: actorId, reason: input.reason }, select: { id: true } });
-    await audit(tx, actorId, "order", orderId, "REQUEST_REFUND_REVIEW", { refundId: refund.id });
-    return refund;
-  });
-}
+export { requestRefundReview } from "@/server/aftercare/support";

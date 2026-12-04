@@ -18,7 +18,7 @@ try {
   if (process.env.DEMO_SEED !== "1" || (mode !== "development" && mode !== "test")) {
     throw new Error("演示 seed 仅在开发或测试环境显式启用");
   }
-  localDatabase(process.env.DATABASE_URL, /^(?:ai_market_dev|ai_market_stage(?:03|04a|04b|05a)_(?:test|e2e)(?:_[a-z0-9]+)?|ai_market)$/);
+  localDatabase(process.env.DATABASE_URL, /^(?:ai_market_dev|ai_market_stage(?:03|04a|04b|05a|05b)_(?:test|e2e)(?:_[a-z0-9]+)?|ai_market)$/);
   await db.$transaction(async (tx) => {
     const supplier = await tx.supplier.upsert({
       where: { code: "demo-stage03-supplier" }, update: {},

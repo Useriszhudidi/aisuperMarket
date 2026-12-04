@@ -35,4 +35,4 @@ export const recipientInput = z.strictObject({
   confirmed: z.literal(true),
 });
 export const acceptInput = z.strictObject({ versionId: orderReference });
-export const refundRequestInput = z.strictObject({ reason: z.enum(["NOT_DELIVERED", "QUALITY", "OTHER"]) });
+export const refundRequestInput = z.strictObject({ reason: z.enum(["NOT_DELIVERED", "QUALITY", "OTHER"]), requestKey: z.uuid().optional() });

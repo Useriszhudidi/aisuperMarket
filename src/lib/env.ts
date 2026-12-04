@@ -10,6 +10,7 @@ const schema = z.object({
   MANUAL_PAYMENT_MERCHANT: z.string().trim().regex(/^[A-Za-z0-9_-]{2,100}$/).optional(),
   MANUAL_PAYMENT_CHANNEL: z.enum(["CORPORATE_BANK_TRANSFER", "APPROVED_MERCHANT"]).optional(),
   MANUAL_PAYMENT_DESTINATION: z.string().trim().max(500).optional(),
+  MANUAL_REFUND_APPROVAL_REF: z.string().trim().min(1).max(100).optional(),
   MANUAL_PAYMENT_ADMIN_IDS: z.string().trim().max(2000).optional(),
 }).superRefine((value, context) => {
   if (value.NODE_ENV === "production" && !value.DATABASE_URL) {
@@ -19,6 +20,9 @@ const schema = z.object({
     value.MANUAL_PAYMENT_APPROVAL_REF && value.MANUAL_PAYMENT_ENTITY && value.MANUAL_PAYMENT_MERCHANT &&
     value.MANUAL_PAYMENT_CHANNEL && value.MANUAL_PAYMENT_DESTINATION
   )) context.addIssue({ code: "custom", path: ["PAYMENT_PROVIDER"], message: "人工收款须配置已确认的资质引用、经营主体及正式商户渠道" });
+  if (value.MANUAL_REFUND_APPROVAL_REF && value.PAYMENT_PROVIDER !== "manual") {
+    context.addIssue({ code: "custom", path: ["MANUAL_REFUND_APPROVAL_REF"], message: "正式退款须启用已核准的人工商户渠道" });
+  }
   if (value.NODE_ENV === "production" && value.PAYMENT_PROVIDER === "mock") {
     context.addIssue({ code: "custom", path: ["PAYMENT_PROVIDER"], message: "生产环境禁止 mock 支付" });
   }

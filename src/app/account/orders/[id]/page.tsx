@@ -40,6 +40,7 @@ async function OrderContent({ params }: { params: Promise<{ id: string }> }) {
         {order.state === "AWAITING_PAYMENT" && !mockPaymentEnabled && !manualChannel && <PreviewNote>正式支付暂未开放。</PreviewNote>}
         {mockPaymentEnabled && order.state === "AWAITING_PAYMENT" && <MockPayButton id={order.id} />}
         <TextLink href={`/account/orders/${order.id}/payment`}>{manualChannel && order.state === "AWAITING_PAYMENT" ? "查看正式收款说明" : "查看付款结果"}</TextLink>
+        <TextLink href={`/account/support?order=${order.id}#new-ticket`}>联系售后</TextLink>
         {order.canCancel && <div className="order-actions"><CancelOrderButton orderId={order.id} /></div>}
       </aside>
     </div>

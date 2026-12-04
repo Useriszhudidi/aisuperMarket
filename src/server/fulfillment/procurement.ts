@@ -102,7 +102,7 @@ export async function updateProcurement(actorId: string, orderId: string, input:
     }
     const checked = await checkProcurementOffer(tx, { ...item, supplierOfferId: attempt.supplierOfferId }, now,
       payment.simulated, input.actualCostCents);
-    const blocked = blockFulfillment(order) || (order.status !== "OPEN" ? "订单当前不可履约。" : null);
+    const blocked = blockFulfillment(order, true) || (order.status !== "OPEN" ? "订单当前不可履约。" : null);
     const reason = blocked || ("reason" in checked ? checked.reason === "COST_INCREASED" ? "成本高于成交快照。" : "供货、授权或毛利未通过复核。"
       : attempt.selfFulfilled && !checked.offer.selfFulfilled ? "自有履约授权已变更。" : null);
     // A verified external expense is retained even when ordinary fulfillment must stop.

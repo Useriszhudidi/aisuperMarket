@@ -145,15 +145,6 @@ export function AcceptForm({ id, versionId, physical }: { id: string; versionId:
   </ActionForm>;
 }
 
-export function RefundRequestForm({ id }: { id: string }) {
-  return <ActionForm endpoint={url(false, id, "refund-request")} label="登记退款诉求" values={(form) => ({ reason: text(form, "reason") })}>
-    <label className="field"><span>诉求原因</span><select name="reason">
-      <option value="NOT_DELIVERED">未交付</option><option value="QUALITY">交付质量</option><option value="OTHER">其他</option>
-    </select></label>
-    <p className="field-hint">登记后进入人工核查，订单不会自动退款。</p>
-  </ActionForm>;
-}
-
 export function ProtectedAccess({ id, versionId, mode }: { id: string; versionId?: string; mode: "recipient" | "download" | "credential" }) {
   const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);

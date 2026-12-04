@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { frozenRefunds } from "@/server/fulfillment/transaction";
 import { db } from "@/lib/db";
 import { cancelReason, orderState, orderStates, type OrderState } from "@/lib/orders/state";
 import { pageNumber } from "@/components/market/pagination";
@@ -12,6 +13,7 @@ const publicItem = {
 const common = {
   id: true, number: true, currency: true, totalCents: true, status: true,
   createdAt: true, expiresAt: true, cancelledAt: true, cancelReason: true,
+  refunds: { where: { status: { in: [...frozenRefunds] } }, take: 1, select: { status: true } },
   procurement: { select: { status: true, spends: { where: { exception: true }, take: 1, select: { id: true } }, attempts: { where: { status: "UNKNOWN" }, take: 1, select: { status: true } } } },
   delivery: { select: { status: true } },
   paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
@@ -28,7 +30,7 @@ const staffOrder = {
 } satisfies Prisma.OrderSelect;
 
 type OrderRow = Prisma.OrderGetPayload<{ select: typeof publicOrder }>;
-type SummaryRow = Pick<OrderRow, "id" | "number" | "currency" | "totalCents" | "status" | "createdAt" | "expiresAt" | "payments" | "paymentExceptions" | "procurement" | "delivery"> &
+type SummaryRow = Pick<OrderRow, "id" | "number" | "currency" | "totalCents" | "status" | "createdAt" | "expiresAt" | "payments" | "paymentExceptions" | "procurement" | "delivery" | "refunds"> &
   { item: { productName: string; skuName: string } | null; buyer?: { name: string } };
 type Scope = { buyerId: string } | { staff: true };
 type Query = Record<string, string | string[] | undefined>;
@@ -38,9 +40,12 @@ const pending = { status: "PENDING" } as const;
 
 function stateFilter(state: OrderState | "", now: Date): Prisma.OrderWhereInput {
   const spendClear = { procurement: { isNot: { spends: { some: { exception: true } } } } };
-  const clear = { paymentExceptions: { none: { resolvedAt: null } } };
+  const noRefund = { refunds: { none: { status: { in: [...frozenRefunds] } } } };
+  const clear = { ...noRefund, paymentExceptions: { none: { resolvedAt: null } } };
   switch (state) {
-    case "PAYMENT_EXCEPTION": return { paymentExceptions: { some: { resolvedAt: null } } };
+    case "REFUNDED": return { refunds: { some: { status: "SUCCEEDED" } } };
+    case "REFUND_PENDING": return { refunds: { some: { status: { in: ["REQUESTED","APPROVED","PROCESSING","FAILED"] } } } };
+    case "PAYMENT_EXCEPTION": return { ...noRefund, paymentExceptions: { some: { resolvedAt: null } } };
     case "CANCELLED": return { ...clear, status: "CANCELLED" };
     case "COMPLETED": return { ...clear, status: "COMPLETED" };
     case "PAID": return { ...clear, ...spendClear, status: "OPEN", payments: { some: paid },
@@ -66,8 +71,8 @@ function stateFilter(state: OrderState | "", now: Date): Prisma.OrderWhereInput 
   }
 }
 
-function present<T extends SummaryRow>({ status, payments, paymentExceptions, procurement, delivery, ...fields }: T, now: Date) {
-  const source = { status, payments, paymentExceptions, procurement, delivery, expiresAt: fields.expiresAt };
+function present<T extends SummaryRow>({ status, payments, paymentExceptions, procurement, delivery, refunds, ...fields }: T, now: Date) {
+  const source = { status, payments, paymentExceptions, procurement, delivery, refunds, expiresAt: fields.expiresAt };
   return { ...fields, state: orderState(source, now),
     simulated: payments.some(({ provider }) => provider === "mock"), canCancel: cancelReason(source, now) !== null };
 }
@@ -95,7 +100,7 @@ export async function listOrders(scope: Scope, query: Query) {
     const args = { where, orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }], skip: (page - 1) * pageSize, take: pageSize };
     const select = {
       id: true, number: true, totalCents: true, currency: true, status: true, createdAt: true, expiresAt: true,
-      payments: common.payments, paymentExceptions: common.paymentExceptions, procurement: common.procurement, delivery: common.delivery, item: { select: { productName: true, skuName: true } },
+      payments: common.payments, paymentExceptions: common.paymentExceptions, procurement: common.procurement, delivery: common.delivery, refunds: common.refunds, item: { select: { productName: true, skuName: true } },
     } satisfies Prisma.OrderSelect;
     const rows: SummaryRow[] = staff
       ? await tx.order.findMany({ ...args, select: { ...select, buyer: staffOrder.buyer } })

@@ -84,6 +84,14 @@ model User {
   deliveryVersions DeliveryVersion[]
   refundRequests Refund[]
   procurementSpends ProcurementSpend[]
+  supportTickets SupportTicket[] @relation("SupportBuyer")
+  assignedTickets SupportTicket[] @relation("SupportAssignee")
+  supportMessages SupportMessage[]
+  supportEvents SupportEvent[]
+  refundEvents RefundEvent[]
+  receiptReviews AbnormalReceiptReview[]
+  recoveries SupplierRecovery[]
+  feeEntries PaymentFeeEntry[]
 
   @@index([role, status])
 }
@@ -232,6 +240,7 @@ model Supplier {
   updatedAt  DateTime        @updatedAt
   offers     SupplierOffer[]
   procurementSpends ProcurementSpend[]
+  recoveries SupplierRecovery[]
   procurementAttempts ProcurementAttempt[]
 
   @@index([status, name])
@@ -328,6 +337,7 @@ model Order {
   delivery           Delivery?
   recipient          DeliveryRecipient?
   refunds            Refund[]
+  supportTickets     SupportTicket[]
 
   @@unique([buyerId, requestId])
   @@index([buyerId, createdAt, id])
@@ -484,6 +494,9 @@ model PaymentReceipt {
   firstEvent   PaymentEvent @relation(fields: [firstEventId], references: [id], onDelete: Restrict)
   paymentId    String?    @unique
   payment      Payment?   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  refunds      Refund[]
+  reviews      AbnormalReceiptReview[]
+  feeEntries   PaymentFeeEntry[]
   createdAt    DateTime   @default(now())
 
   @@unique([provider, externalRef])
@@ -621,21 +634,236 @@ enum RefundStatus {
   PROCESSING
   SUCCEEDED
   FAILED
+  WITHDRAWN
 }
 
-// 05A persists the customer's request and freeze only. Refund execution is a separate stage.
+enum SupportType {
+  USAGE
+  NOT_DELIVERED
+  QUALITY
+  REFUND
+  OTHER
+}
+
+enum SupportStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model SupportTicket {
+  id          String @id @default(cuid())
+  orderId     String
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  buyerId     String
+  buyer       User @relation("SupportBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  assignedId  String?
+  assigned    User? @relation("SupportAssignee", fields: [assignedId], references: [id], onDelete: Restrict)
+  requestKey  String @db.Uuid
+  kind        SupportType
+  status      SupportStatus @default(OPEN)
+  subject     String
+  refund      Refund?
+  messages    SupportMessage[]
+  events      SupportEvent[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([buyerId, requestKey])
+  @@index([buyerId, updatedAt])
+  @@index([status, updatedAt])
+  @@index([orderId])
+}
+
+model SupportMessage {
+  id        String @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  authorId  String
+  author    User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  requestKey String @db.Uuid
+  fromBuyer Boolean
+  body      String
+  createdAt DateTime @default(now())
+
+  @@unique([ticketId, requestKey])
+  @@index([ticketId, createdAt])
+}
+
+model SupportEvent {
+  id        String @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  actorId   String
+  actor     User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  status    SupportStatus
+  createdAt DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
 model Refund {
   id          String @id @default(cuid())
   orderId     String
   order       Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
   requesterId String
   requester   User @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  paymentReceiptId String?
+  paymentReceipt PaymentReceipt? @relation(fields: [paymentReceiptId], references: [id], onDelete: Restrict)
+  ticketId    String? @unique
+  ticket      SupportTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  requestKey  String @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  amountCents Int?
+  currency    Currency @default(CNY)
+  simulated   Boolean @default(false)
+  procurementConflictAt DateTime?
   status      RefundStatus @default(REQUESTED)
   reason      String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  attempts    RefundAttempt[]
+  events      RefundEvent[]
+  transfers   RefundTransfer[]
 
+  @@unique([requesterId, requestKey])
   @@index([orderId, status])
+  @@index([status, createdAt])
+  @@index([paymentReceiptId])
+}
+
+enum RefundObservationStatus {
+  UNKNOWN
+  PENDING
+  FAILED
+  SUCCEEDED
+}
+
+model RefundAttempt {
+  id           String @id @default(cuid())
+  refundId     String
+  refund       Refund @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  requestKey   String @unique @db.Uuid
+  provider     String
+  merchantRef  String
+  status       RefundObservationStatus @default(PENDING)
+  events       RefundEvent[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([refundId, createdAt])
+}
+
+model RefundEvent {
+  id          String @id @default(cuid())
+  refundId    String
+  refund      Refund @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  attemptId   String?
+  attempt     RefundAttempt? @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  actorId     String?
+  actor       User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action      String
+  provider    String?
+  merchantRef String?
+  eventKey    String?
+  digest      String?
+  evidenceRef String?
+  outcome     RefundObservationStatus?
+  issue       String?
+  status      RefundStatus?
+  publicNote  String?
+  internalNote String?
+  transfer    RefundTransfer?
+  createdAt   DateTime @default(now())
+
+  @@unique([provider, merchantRef, eventKey])
+  @@index([refundId, createdAt])
+}
+
+model RefundTransfer {
+  id          String @id @default(cuid())
+  refundId    String
+  refund      Refund @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  eventId     String @unique
+  event       RefundEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  provider    String
+  merchantRef String
+  externalRef String
+  amountCents Int
+  currencyCode String
+  originalExternalRef String
+  credited    Boolean
+  simulated   Boolean
+  occurredAt  DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([provider, merchantRef, externalRef])
+  @@index([refundId, credited])
+}
+
+// Isolated channel state. Access requires an enabled non-production mock provider.
+model MockRefundTransfer {
+  requestKey String @id @db.Uuid
+  payload Json
+  createdAt DateTime @default(now())
+}
+
+model AbnormalReceiptReview {
+  id        String @id @default(cuid())
+  receiptId String
+  receipt   PaymentReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  actorId   String
+  actor     User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  requestKey String @unique @db.Uuid
+  evidenceRef String
+  note      String
+  createdAt DateTime @default(now())
+
+  @@index([receiptId, createdAt])
+}
+
+model SupplierRecovery {
+  id         String @id @default(cuid())
+  spendId    String
+  spend      ProcurementSpend @relation(fields: [spendId], references: [id], onDelete: Restrict)
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  actorId    String
+  actor      User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  amountCents Int
+  externalRef String
+  evidenceRef String
+  simulated Boolean
+  receivedAt DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([supplierId, externalRef, simulated])
+  @@index([spendId])
+}
+
+enum PaymentFeeKind {
+  CHARGED
+  RECOVERED
+}
+
+model PaymentFeeEntry {
+  id          String @id @default(cuid())
+  receiptId   String
+  receipt     PaymentReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  actorId     String
+  actor       User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  provider    String
+  merchantRef String
+  externalRef String
+  kind        PaymentFeeKind
+  amountCents Int
+  evidenceRef String
+  simulated Boolean
+  occurredAt DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([provider, merchantRef, externalRef, kind])
+  @@index([receiptId, kind])
 }
 
 model ProcurementSpend {
@@ -653,6 +881,7 @@ model ProcurementSpend {
   evidenceRef      String
   simulated        Boolean
   exception        Boolean @default(false)
+  recoveries       SupplierRecovery[]
   createdAt        DateTime @default(now())
 
   @@unique([supplierId, externalOrderRef, simulated])
