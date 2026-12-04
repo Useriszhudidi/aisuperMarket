@@ -1,0 +1,15 @@
+# 当前状态
+- 阶段：01 基础工程已完成（数据库实机验证受环境阻塞）
+- 已完成：Next.js 16 + TypeScript strict + Tailwind 单体应用与简体中文基础页
+- 已完成：pnpm 锁文件、环境校验、Prisma 7/PostgreSQL 配置、Docker Compose
+- 已完成：`/api/health` 数据库探活（成功 200；失败脱敏 503）
+- 已完成：Vitest 单元测试、集成/E2E 脚本边界、GitHub Actions CI 基础
+- 已完成：README 本地启动、迁移、验证和生产安全说明
+- 版本核验：Node 22.22.0、pnpm 10.0.0、Git 2.39.5；符合锁定要求
+- 验证：`pnpm install`、`pnpm db:generate`、`pnpm lint`、`pnpm typecheck` 通过
+- 验证：`pnpm test` 通过（1 文件、3 测试）；`pnpm test:integration` 无业务测试并安全通过
+- 验证：`pnpm build` 通过；生产服务首页实测 HTTP 200
+- 验证：无数据库时 health 实测 HTTP 503，响应仅 `{"status":"unavailable"}`
+- 阻塞：本机无 Docker/PostgreSQL，未能启动本地数据库、执行迁移或验证 health 200
+- 阻塞：真实经营主体、商户资质、供应商授权、支付凭证与部署环境待提供；不阻塞后续本地开发
+- 下一阶段：02 核心视觉（仅在开始该任务后读取并执行）
