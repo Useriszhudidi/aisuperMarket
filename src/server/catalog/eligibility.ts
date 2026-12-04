@@ -14,7 +14,7 @@ export const skuEligibilitySelect = {
 type Offer = Prisma.SupplierOfferGetPayload<{ select: typeof offerEligibilitySelect }>;
 type Candidate = Prisma.SkuGetPayload<{ select: typeof skuEligibilitySelect }>;
 
-export function eligibleOffer(sku: Candidate, offers: readonly Offer[], now: Date, includeDemo: boolean) {
+export function eligibleOffer<T extends Offer>(sku: Candidate, offers: readonly T[], now: Date, includeDemo: boolean) {
   const price = sku.priceCents;
   const floor = sku.minMarginBps;
   if (sku.status !== "ACTIVE" || sku.priceMode !== "FIXED" || !sku.saleEnabled || sku.currency !== "CNY" ||

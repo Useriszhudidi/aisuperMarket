@@ -28,9 +28,9 @@ export function AccountLink({ signedIn = false }: { signedIn?: boolean }) {
 
 function AccountActions({ accountLink }: { accountLink: ReactNode }) {
   return <>
-    <MarketDialog title="我的订单暂未开放" triggerClass="header-action" trigger={<><Icon name="bag" size={18} />订单</>}>
-      <p>订单查询将在交易系统开通后提供。</p>
-    </MarketDialog>
+    <Link href="/account/orders" className="header-action" onClick={(event) => event.currentTarget.closest("dialog")?.close()}>
+      <Icon name="bag" size={18} />订单
+    </Link>
     {accountLink}
   </>;
 }

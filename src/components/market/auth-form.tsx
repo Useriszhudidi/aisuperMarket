@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useHydrated } from "./hydration";
 
-export function AuthForm({ register = false }: { register?: boolean }) {
-  const router = useRouter();
+export function AuthForm({ register = false, afterLogin = "/account" }: { register?: boolean; afterLogin?: string }) {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [created, setCreated] = useState(false);
@@ -31,8 +30,8 @@ export function AuthForm({ register = false }: { register?: boolean }) {
       if (!result.ok || !data.ok) setError(data.error ?? "操作未完成，请重试。");
       else if (register) setCreated(true);
       else {
-        router.replace("/account");
-        router.refresh();
+        // Re-enter the route with the new cookie instead of reusing an anonymous redirect.
+        window.location.replace(afterLogin);
       }
     } catch {
       setError("账号服务暂时不可用，请重试。");

@@ -275,3 +275,8 @@ form.form-panel h2 { margin-bottom: 0; }
 
 .auth-panel { max-width: 540px; }
 .auth-panel > :is(.button, .text-link, .review-status) { justify-self: start; }
+
+.order-total { color: var(--brand); font-size: var(--text-h2); font-weight: 750; }
+.order-actions { margin-top: var(--space-4); }
+.order-actions .admin-check-row { min-height: var(--control); align-items: center; }
+.order-actions .admin-check-row input { margin: 0; }

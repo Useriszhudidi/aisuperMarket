@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Product } from "@/lib/catalog/types";
-import { MarketDialog } from "./dialog";
 import { Icon } from "./icon";
 import { ProductArtwork } from "./product-card";
 import { PreviewNote, Price } from "./ui";
 
-type OptionDetails = Pick<Product, "name" | "skus" | "artwork" | "coverUrl"> & { preview: boolean; initialSku: string };
+type OptionDetails = Pick<Product, "skus" | "artwork" | "coverUrl"> & { preview: boolean; initialSku: string; checkoutEnabled: boolean };
 
-export function ProductOptions({ name, skus, artwork, coverUrl, preview, initialSku }: OptionDetails) {
+export function ProductOptions({ skus, artwork, coverUrl, preview, initialSku, checkoutEnabled }: OptionDetails) {
   const [selected, setSelected] = useState(initialSku);
   const sku = skus.find(({ id }) => id === selected) ?? skus[0];
   const quote = sku.price.mode === "quote";
@@ -36,16 +35,8 @@ export function ProductOptions({ name, skus, artwork, coverUrl, preview, initial
         <Price price={sku.price} />
       </div>
       {quote ? <Link href="/enterprise" className="button button-primary sku-action">查看询价入口<Icon name="arrow" size={17} /></Link> :
-        <MarketDialog title="购买规格预览" triggerClass="button button-primary sku-action"
-          trigger={<>预览购买规格<Icon name="arrow" size={17} /></>}>
-          <dl className="summary-list">
-            <div><dt>商品</dt><dd>{name}</dd></div>
-            <div><dt>规格</dt><dd>{sku.name}</dd></div>
-            <div><dt>{preview ? "演示单价" : "规格单价"}</dt><dd><Price price={sku.price} /></dd></div>
-          </dl>
-          <p>下单与付款暂未开放。</p>
-        </MarketDialog>}
-      <PreviewNote>{preview ? "开发演示 · 下单与付款暂未开放" : "下单与付款暂未开放"}</PreviewNote>
+        checkoutEnabled && <Link href={`/checkout/${sku.id}`} className="button button-primary sku-action">前往结账<Icon name="arrow" size={17} /></Link>}
+      <PreviewNote>{checkoutEnabled ? (preview ? "开发演示 · 仅支持测试下单" : "本地结账 · 支付暂未开放") : "正式支付渠道待开通，暂不可在线购买"}</PreviewNote>
     </div>
     <section className="detail-panel" aria-labelledby="terms-heading">
       <h2 id="terms-heading">使用限制与售后</h2>

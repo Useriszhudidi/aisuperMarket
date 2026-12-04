@@ -1,0 +1,96 @@
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { cancelReason, orderState, orderStates, type OrderState } from "@/lib/orders/state";
+import { pageNumber } from "@/components/market/pagination";
+
+const publicItem = {
+  skuId: true, quantity: true, productName: true, productSlug: true, skuCode: true, skuName: true,
+  billingKind: true, billingLabel: true, unitPriceCents: true, currency: true,
+  deliveryKind: true, delivery: true, timing: true, limits: true, refundTerms: true, refundPolicyVersion: true,
+} satisfies Prisma.OrderItemSelect;
+
+const common = {
+  id: true, number: true, currency: true, totalCents: true, status: true,
+  createdAt: true, expiresAt: true, cancelledAt: true, cancelReason: true,
+  payments: { where: { status: { in: ["PENDING", "SUCCEEDED"] } }, select: { status: true } },
+} satisfies Prisma.OrderSelect;
+
+const publicOrder = { ...common, item: { select: publicItem } } satisfies Prisma.OrderSelect;
+const staffOrder = {
+  ...common, buyer: { select: { name: true } },
+  item: { select: {
+    ...publicItem, estimatedCostCents: true, supplierName: true, supplierOfferLabel: true,
+    supplyLeadTime: true, supplyValidUntil: true,
+  } },
+} satisfies Prisma.OrderSelect;
+
+type OrderRow = Prisma.OrderGetPayload<{ select: typeof publicOrder }>;
+type SummaryRow = Pick<OrderRow, "id" | "number" | "currency" | "totalCents" | "status" | "createdAt" | "expiresAt" | "payments"> &
+  { item: { productName: string; skuName: string } | null; buyer?: { name: string } };
+type Scope = { buyerId: string } | { staff: true };
+type Query = Record<string, string | string[] | undefined>;
+
+const paid = { status: "SUCCEEDED" } as const;
+const pending = { status: "PENDING" } as const;
+
+function stateFilter(state: OrderState | "", now: Date): Prisma.OrderWhereInput {
+  switch (state) {
+    case "CANCELLED": return { status: "CANCELLED" };
+    case "COMPLETED": return { status: "COMPLETED" };
+    case "PAID": return { status: "OPEN", payments: { some: paid } };
+    case "PAYMENT_PENDING": return { status: "OPEN", payments: { some: pending, none: paid } };
+    case "AWAITING_PAYMENT":
+    case "EXPIRED": return {
+      status: "OPEN", expiresAt: state === "EXPIRED" ? { lte: now } : { gt: now },
+      payments: { none: { status: { in: ["PENDING", "SUCCEEDED"] } } },
+    };
+    default: return {};
+  }
+}
+
+function present<T extends SummaryRow>({ status, payments, ...fields }: T, now: Date) {
+  const source = { status, payments, expiresAt: fields.expiresAt };
+  return { ...fields, state: orderState(source, now), canCancel: cancelReason(source, now) !== null };
+}
+
+export async function listOrders(scope: Scope, query: Query) {
+  const q = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
+  const state = orderStates.find((value) => value === query.status) ?? "";
+  const now = new Date();
+  const filter = { contains: q, mode: "insensitive" as const };
+  const staff = "staff" in scope;
+  const where: Prisma.OrderWhereInput = {
+    ...stateFilter(state, now),
+    buyerId: "buyerId" in scope ? scope.buyerId : undefined,
+    OR: q ? [
+      { number: filter }, { item: { productName: filter } }, { item: { skuName: filter } },
+      ...(staff ? [{ buyer: { name: filter } }] : []),
+    ] : undefined,
+  };
+
+  return db.$transaction(async (tx) => {
+    const pageSize = 12;
+    const total = await tx.order.count({ where });
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(pages, pageNumber(query.page));
+    const args = { where, orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }], skip: (page - 1) * pageSize, take: pageSize };
+    const select = {
+      id: true, number: true, totalCents: true, currency: true, status: true, createdAt: true, expiresAt: true,
+      payments: common.payments, item: { select: { productName: true, skuName: true } },
+    } satisfies Prisma.OrderSelect;
+    const rows: SummaryRow[] = staff
+      ? await tx.order.findMany({ ...args, select: { ...select, buyer: staffOrder.buyer } })
+      : await tx.order.findMany({ ...args, select });
+    return { total, pages, page, q, state, rows: rows.map((row) => present(row, now)) };
+  }, { isolationLevel: "RepeatableRead" });
+}
+
+export async function findOwnedOrder(buyerId: string, id: string) {
+  const row = await db.order.findUnique({ where: { id, buyerId }, select: publicOrder });
+  return row ? present(row, new Date()) : null;
+}
+
+export async function findStaffOrder(id: string) {
+  const row = await db.order.findUnique({ where: { id }, select: staffOrder });
+  return row ? present(row, new Date()) : null;
+}

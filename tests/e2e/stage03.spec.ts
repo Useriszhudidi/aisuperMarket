@@ -130,7 +130,7 @@ test("staff can manage a real catalog and public output removes private supply d
     await expect(page.getByRole("heading", { name: "后台更新的验收商品" })).toBeVisible();
     await page.getByRole("link", { name: /查看详情.*验收商品/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: "后台更新的验收商品" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "预览购买规格" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "前往结账" })).toBeVisible();
     await expect(page.getByRole("img", { name: /详情图/ })).toBeVisible();
     const detail = await page.request.get(`/product/${product.slug}`);
     expect(await detail.text()).not.toMatch(/24567|E2E-(?:CONTACT|OFFER|EVIDENCE)|costCents|authorizationRef/);
@@ -145,7 +145,7 @@ test("staff can manage a real catalog and public output removes private supply d
     expect(expire.status()).toBe(200);
     await page.goto(`/product/${product.slug}`);
     await expect(page.getByRole("link", { name: "查看询价入口" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "预览购买规格" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "前往结账" })).toHaveCount(0);
 
     await operator.goto(`/admin/products/edit?id=${product.id}`);
     await operator.getByLabel("状态").selectOption("PAUSED");

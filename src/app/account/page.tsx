@@ -19,6 +19,7 @@ async function AccountContent() {
         <div><dt>邮箱状态</dt><dd>{account.emailVerified ? "已验证" : "待验证 · 通知渠道未开通"}</dd></div>
         <div><dt>角色</dt><dd>{roleLabels[account.role]}</dd></div>
       </dl>
+      <TextLink href="/account/orders">查看我的订单</TextLink>
       {canReadAdmin(account.role) && <TextLink href="/admin">前往管理后台</TextLink>}
       <SignOut />
     </section>

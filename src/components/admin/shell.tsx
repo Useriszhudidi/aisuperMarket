@@ -7,13 +7,14 @@ import { titles } from "@/server/admin/read";
 import { resources, type Resource } from "@/server/admin/validation";
 
 export function AdminShell({ role, current, title, children }: {
-  role: Role; current?: Resource; title: string; children: ReactNode;
+  role: Role; current?: Resource | "orders"; title: string; children: ReactNode;
 }) {
   return <div className="wrap page-space admin-shell">
     <aside className="admin-sidebar">
       <p className="eyebrow"><Icon name="briefcase" size={17} />运营后台</p>
       <nav aria-label="后台导航">
         <Link href="/admin" aria-current={!current ? "page" : undefined}>工作台</Link>
+        <Link href="/admin/orders" aria-current={current === "orders" ? "page" : undefined}>订单管理</Link>
         {resources.filter((resource) => resource === "users" ? canManageUsers(role) : canManageCatalog(role))
           .map((resource) => <Link key={resource} href={`/admin/${resource}`} aria-current={current === resource ? "page" : undefined}>{titles[resource]}</Link>)}
         <Link href="/account">个人中心</Link>

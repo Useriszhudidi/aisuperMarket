@@ -77,6 +77,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   auditLogs     AuditLog[]
+  orders        Order[]
 
   @@index([role, status])
 }
@@ -207,6 +208,7 @@ model Sku {
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   offers              SupplierOffer[]
+  orderItems          OrderItem[]
 
   @@unique([productId, code])
   @@index([productId, status, priceMode])
@@ -244,6 +246,8 @@ model SupplierOffer {
   leadTime         String
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
+  orderItems       OrderItem[]
+  procurements     Procurement[]
 
   @@unique([skuId, supplierId, label])
   @@index([skuId, status, validUntil])
@@ -262,4 +266,126 @@ model AuditLog {
 
   @@index([entity, entityId, createdAt])
   @@index([actorId, createdAt])
+}
+
+enum OrderStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderCancelReason {
+  CUSTOMER
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  CLOSED
+  FAILED
+}
+
+enum ProcurementStatus {
+  PENDING
+  PROCESSING
+  PURCHASED
+  FAILED
+  CANCELLED
+}
+
+model Order {
+  id                 String             @id @default(cuid())
+  number             String             @unique
+  buyerId            String
+  buyer              User               @relation(fields: [buyerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  requestId          String             @db.Uuid
+  confirmationDigest String
+  status             OrderStatus        @default(OPEN)
+  currency           Currency           @default(CNY)
+  totalCents         Int
+  expiresAt          DateTime
+  cancelledAt        DateTime?
+  cancelReason       OrderCancelReason?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  item               OrderItem?
+  payments           Payment[]
+  procurement        Procurement?
+
+  @@unique([buyerId, requestId])
+  @@index([buyerId, createdAt, id])
+  @@index([status, expiresAt])
+  @@index([createdAt, id])
+}
+
+model OrderItem {
+  id                  String        @id @default(cuid())
+  orderId             String        @unique
+  order               Order         @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  skuId               String
+  sku                 Sku           @relation(fields: [skuId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supplierOfferId     String
+  supplierOffer       SupplierOffer @relation(fields: [supplierOfferId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  quantity            Int           @default(1)
+  currency            Currency      @default(CNY)
+  unitPriceCents      Int
+  estimatedCostCents  Int
+  productSlug         String
+  productName         String
+  skuCode             String
+  skuName             String
+  billingKind         BillingKind
+  billingLabel        String
+  supplierName        String
+  supplierOfferLabel  String
+  supplyLeadTime      String
+  supplyValidUntil    DateTime
+  deliveryKind        DeliveryKind
+  delivery            String
+  timing              String
+  limits              String
+  refundTerms         String
+  refundPolicyVersion String
+  createdAt           DateTime      @default(now())
+
+  @@index([skuId])
+  @@index([supplierOfferId])
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  orderId       String
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  provider      String
+  externalRef   String?
+  status        PaymentStatus @default(PENDING)
+  currency      Currency      @default(CNY)
+  receivedCents Int?
+  verifiedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  procurements  Procurement[]
+
+  @@unique([provider, externalRef])
+  @@unique([id, orderId, status])
+  @@index([orderId, status])
+}
+
+model Procurement {
+  id              String            @id @default(cuid())
+  orderId         String            @unique
+  order           Order             @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paymentId       String
+  paymentStatus   PaymentStatus     @default(SUCCEEDED)
+  payment         Payment           @relation(fields: [paymentId, orderId, paymentStatus], references: [id, orderId, status], onDelete: Restrict, onUpdate: Restrict)
+  supplierOfferId String
+  supplierOffer   SupplierOffer     @relation(fields: [supplierOfferId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  status          ProcurementStatus @default(PENDING)
+  actualCostCents Int?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([supplierOfferId])
+  @@index([status, createdAt])
 }
