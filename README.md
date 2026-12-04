@@ -1,21 +1,84 @@
 # AI 超市
 
-当前完成阶段 01：Next.js 单体应用、PostgreSQL/Prisma 基础、环境校验、健康检查、单元测试和 CI；尚未开发商品、账号或交易功能。
+当前项目包含阶段 01 基础工程与阶段 02 商城视觉预览。
 
 ## 本地启动
 
-要求 Node.js 22.18+、pnpm 10+、Docker Compose 和 Git。
+需要 Node.js 22.18+、pnpm 10+ 和 Git。优先复用已有本地 PostgreSQL，并为项目创建专用开发库。首次在仓库根目录运行 `pnpm install --frozen-lockfile`。
+
+### 连接开发数据库
+
+使用已有本地实例时，将项目专用开发库的连接串写入仓库根目录的 `.env`。运行 `prisma migrate dev` 的本地开发角色需要能创建影子库，或提供预先配置的本地影子库。没有可复用实例时，可从以下两种方式中任选其一。
+
+**Docker Compose**。使用仓库的 PostgreSQL 17 配置，默认端口为 5432。
 
 ```bash
-cp .env.example .env
-pnpm install --frozen-lockfile
-docker compose up -d postgres
+cp -n .env.example .env
+docker compose up -d --wait postgres
+```
+
+**macOS 原生 PostgreSQL**。通过 Homebrew 安装 `postgresql@17`。在可写的 Homebrew 前缀中可用当前用户安装。首次配置在仓库根目录执行以下命令，端口 55432 和 `.env` 应可用于此项目。
+
+```bash
+brew install postgresql@17
+
+(
+  set -eu
+  umask 077
+  pg_bin="$(brew --prefix postgresql@17)/bin"
+  pg_root="$HOME/Library/Application Support/AI-Market/pg17"
+  test ! -e "$pg_root"
+  test ! -e .env
+  if lsof -tiTCP:55432 -sTCP:LISTEN >/dev/null; then
+    echo "端口 55432 已被占用" >&2
+    exit 1
+  fi
+  mkdir -p "$pg_root/socket"
+  "$pg_bin/initdb" -D "$pg_root/data" --auth-local=peer --auth-host=scram-sha-256 \
+    --username="$(id -un)" --encoding=UTF8 --locale=C --no-instructions
+  cat >> "$pg_root/data/postgresql.conf" <<EOF
+listen_addresses = '127.0.0.1'
+port = 55432
+unix_socket_directories = '$pg_root/socket'
+unix_socket_permissions = 0700
+timezone = 'UTC'
+log_timezone = 'UTC'
+EOF
+  "$pg_bin/pg_ctl" -D "$pg_root/data" -l "$pg_root/server.log" -w start
+
+  market_secret="$(openssl rand -hex 24)"
+  AI_MARKET_BOOTSTRAP_SECRET="$market_secret" "$pg_bin/psql" -X -v ON_ERROR_STOP=1 \
+    -h "$pg_root/socket" -p 55432 -d postgres <<'SQL'
+\getenv app_password AI_MARKET_BOOTSTRAP_SECRET
+CREATE ROLE ai_market LOGIN CREATEDB PASSWORD :'app_password';
+CREATE DATABASE ai_market OWNER ai_market;
+SQL
+  set -C
+  printf 'DATABASE_URL="postgresql://ai_market:%s@127.0.0.1:55432/ai_market?schema=public"\nNODE_ENV="development"\nAI_ENABLED="false"\nPAYMENT_PROVIDER="disabled"\n' "$market_secret" > .env
+)
+```
+
+原生开发库由当前用户手动启停。首次配置成功后，使用以下命令管理同一实例。
+
+```bash
+pg_bin="$(brew --prefix postgresql@17)/bin"
+pg_root="$HOME/Library/Application Support/AI-Market/pg17"
+"$pg_bin/pg_ctl" -D "$pg_root/data" -l "$pg_root/server.log" -w start
+# 停止开发库时执行
+"$pg_bin/pg_ctl" -D "$pg_root/data" -m fast -w stop
+```
+
+### 启动应用并检查数据库
+
+使用未导出其他 `DATABASE_URL` 的本地终端，从项目 `.env` 读取开发连接。该文件已被 Git 忽略。
+
+```bash
 pnpm db:generate
 pnpm db:migrate
 pnpm dev
 ```
 
-访问 `http://localhost:3000`。数据库可用时 `/api/health` 返回 `{"status":"ok"}`；连接失败时返回通用 503，不泄露数据库细节。
+打开 `http://localhost:3000`。另开终端执行 `curl -i http://localhost:3000/api/health`。数据库连接成功时应返回 HTTP 200 和 `{"status":"ok"}`。停掉专用开发库后，接口应返回 HTTP 503 和 `{"status":"unavailable"}`。随后恢复开发库。目前 Prisma schema 无模型和待应用迁移，`db:migrate` 正常结果是已同步。
 
 ## 验证
 
@@ -34,7 +97,7 @@ pnpm test:integration
 这是规格和阶段任务，不是已开发好的应用。解压后，将本目录内容作为 Git 私有项目根目录（若已有代码，先备份并合并，不覆盖已有 AGENTS.md）。用 Codex 打开项目根目录。先阅读本 README，无须把全文贴进对话。任务文件只按当前阶段加载。
 
 ## 使用方式
-1. 在 Codex 桌面端打开此文件夹；或在终端 `cd` 进入后使用 `codex`。若无 Git 仓库则 `git init`。可通过 GitHub 网页创建空私有仓库，等确认后再绑定 remote，不把真实密钥提交。安装 Node（22+ 且仍受支持）、pnpm、Docker、Git；具体版本由 01 核验。
+1. 在 Codex 桌面端打开此文件夹；或在终端 `cd` 进入后使用 `codex`。若无 Git 仓库则 `git init`。可通过 GitHub 网页创建空私有仓库，等确认后再绑定 remote，不把真实密钥提交。按本地启动说明准备 Node、pnpm、Git 和本地 PostgreSQL 环境。
 2. 每次只发送一个阶段的短指令，见下表。一个阶段完成、测试通过、检查页面后，再开始下一阶段；若失败先修复当前阶段。建议大阶段新开会话，或在支持的 CLI 使用 `/compact` 前写 STATUS，避免反复粘贴产品文档。小修用较低推理档，常规中档，资金并发/鉴权/上线审查用高档（按客户端可用选项）。不承诺固定 token 节省比例。
 3. 在 02 前，可选安装已审查的视觉 skill；在 09 前安装审查 skill。第三方 skill 是代码/指令供应链，先查看 README、SKILL.md、脚本、许可证，确认没有可疑网络/外传/权限操作；固定实际审核的版本/commit，不自动升级。不允许 skill 覆盖业务规则。安装后重启 Codex 会话。无需一次装全部，网络受限则使用 DESIGN.md。以下是仓库级安装示例（先在安全环境执行，CLI 如有变化看 --help）：
 

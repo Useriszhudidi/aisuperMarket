@@ -8,6 +8,8 @@
 - [截图](qa/stage-02/)包含核心页面的桌面和手机尺寸，以及筛选抽屉、空结果等状态。
 - 在 Chrome 通过临时延迟和故障注入验证加载、报错与重试恢复。
 - 工程验证通过 `pnpm lint`、`pnpm typecheck`、`pnpm test`（7 项）、`pnpm build`。构建用不可连接的本地占位 `DATABASE_URL` 满足已有环境校验。Chrome 已验证生产目录无样例。
-- 阶段 01 数据库阻塞延续。本机无 Docker/PostgreSQL，迁移和健康检查 200 实机验证待完成。本阶段未处理。
+- 阶段 01 PostgreSQL 环境阻塞已解除。macOS arm64 使用 Homebrew PostgreSQL 17.12，在当前用户的数据目录运行，独立监听 `127.0.0.1:55432`，数据库时区 UTC。启动与启停见 [README](../README.md#本地启动)。
+- 本机认证连接和 `pnpm db:generate`（Prisma 7.10.1）通过。`pnpm db:migrate` 接入真实开发库，现有空 schema 已同步。另在临时独立库实测 `prisma migrate deploy` 应用 1 条 SQL 迁移，读回写入行并确认迁移状态后清理临时库。
+- 同一 Next.js 应用实测 `/api/health`，运行时 HTTP 200，停库时 HTTP 503 且响应仅 `{"status":"unavailable"}`，重启后恢复 HTTP 200。开发库已恢复运行。
 - 经营主体、商户资质、供应商授权、支付凭证与部署环境仍待提供。
 - 下一阶段为阶段 03 商品与运营基础，尚未开始。
