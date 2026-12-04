@@ -1,5 +1,4 @@
-import "server-only";
-import type { Price, Product, Sku } from "./types";
+import type { Price, Product, Sku } from "../src/lib/catalog/types";
 
 const fixed = (cents: number, billing: string): Price => ({ mode: "fixed", cents, billing });
 const quote = { mode: "quote" } as const;
@@ -15,7 +14,7 @@ const officePersonal: Sku = {
   support: accessSupport,
 };
 
-export const fixtures = [
+export const demoProducts = [
   {
     slug: "document-assistant", name: "文档写作助手", category: "software",
     summary: "整理会议纪要、长文摘要与初稿，让日常写作更轻松。",

@@ -8,12 +8,12 @@ export function TextLink({ href, children }: { href: string; children: ReactNode
   return <Link className="text-link" href={href}>{children}<Icon name="arrow" size={17} /></Link>;
 }
 
-export function Search({ id, defaultValue = "", extra }: { id: string; defaultValue?: string; extra?: ReactNode }) {
+export function Search({ id, defaultValue = "", extra, action = "/market", placeholder = "搜索商品、场景或关键词" }: { id: string; defaultValue?: string; extra?: ReactNode; action?: string; placeholder?: string }) {
   return (
-    <form className="search-box" action="/market" role="search" aria-label={id === "catalog-search" ? "搜索当前目录" : "全站商品搜索"}>
-      <label className="sr-only" htmlFor={id}>搜索商品</label>
+    <form className="search-box" action={action} role="search" aria-label={id === "admin-search" ? "搜索管理记录" : id === "catalog-search" ? "搜索当前目录" : "全站商品搜索"}>
+      <label className="sr-only" htmlFor={id}>{id === "admin-search" ? "搜索记录" : "搜索商品"}</label>
       <Icon name="search" size={19} />
-      <input type="search" id={id} name="q" placeholder="搜索商品、场景或关键词" maxLength={100} defaultValue={defaultValue} />
+      <input type="search" id={id} name="q" placeholder={placeholder} maxLength={100} defaultValue={defaultValue} />
       {extra}
       <button type="submit" className="search-submit">搜索</button>
     </form>

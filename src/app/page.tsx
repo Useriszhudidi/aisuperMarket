@@ -1,21 +1,22 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Icon } from "@/components/market/icon";
 import { HeroIntent } from "@/components/market/intent";
 import { ProductCard } from "@/components/market/product-card";
-import { PreviewNote, StatePanel, TextLink } from "@/components/market/ui";
+import { CatalogLoading, PreviewNote, StatePanel, TextLink } from "@/components/market/ui";
 import { marketUrl } from "@/lib/catalog/search";
 import { getCatalog } from "@/lib/catalog/source";
-import { categories, scenarios } from "@/lib/catalog/types";
+import { scenarios } from "@/lib/catalog/types";
 
-export default async function Home() {
-  const catalog = await getCatalog();
+async function HomeContent() {
+  const catalog = await getCatalog({ take: 4 });
 
   return <>
     <nav className="category-strip" aria-label="商品分类">
       <div className="wrap category-inner">
         <Link href="/market" className="all-categories"><Icon name="grid" size={17} />全部分类</Link>
-        {categories.map(({ id, name }) => <Link href={marketUrl({ category: id })} key={id}>{name}</Link>)}
+        {catalog.categories.filter(({ parentId }) => !parentId).map(({ id, name }) => <Link href={marketUrl({ category: id })} key={id}>{name}</Link>)}
       </div>
     </nav>
 
@@ -52,7 +53,7 @@ export default async function Home() {
           <TextLink href="/market">查看全部<span className="sr-only">商品</span></TextLink>
         </div>
         {catalog.products.length ? <div className="product-grid">
-          {catalog.products.slice(0, 4).map((product) => <ProductCard key={product.slug} product={product} />)}
+          {catalog.products.map((product) => <ProductCard key={product.slug} product={product} />)}
         </div> : <StatePanel title="商品暂未上架" description="商品目录开放后，可在这里按场景和交付方式选购。" icon="box"
           action={<TextLink href="/enterprise">查看企业定制入口</TextLink>} />}
       </section>
@@ -71,4 +72,8 @@ export default async function Home() {
       </section>
     </div>
   </>;
+}
+
+export default function Home() {
+  return <Suspense fallback={<CatalogLoading />}><HomeContent /></Suspense>;
 }

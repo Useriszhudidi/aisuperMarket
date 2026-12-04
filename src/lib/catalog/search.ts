@@ -1,4 +1,4 @@
-import { categories, scenarios, type CategoryId, type Product, type ScenarioId } from "./types";
+import { scenarios, type CategoryId, type Product, type PublicCategory, type ScenarioId } from "./types";
 
 type Query = Record<string, string | string[] | undefined>;
 const SORT_OPTIONS = ["featured", "price-asc", "price-desc"] as const;
@@ -14,11 +14,11 @@ export type Filters = {
 };
 
 export function readFilters(query: Query): Filters {
-  const category = categories.find(({ id }) => id === first(query.category))?.id ?? "";
+  const category = first(query.category);
   const scenario = scenarios.find(({ id }) => id === first(query.scenario))?.id ?? "";
   return {
     q: first(query.q).trim().slice(0, 100),
-    category,
+    category: /^[a-z0-9-]{1,80}$/.test(category) ? category : "",
     scenario,
     price: PRICE_OPTIONS.find((mode) => mode === first(query.price)) ?? "",
     sort: SORT_OPTIONS.find((mode) => mode === first(query.sort)) ?? "featured",
@@ -44,7 +44,7 @@ export function entryPrice(product: Product) {
 function searchable(product: Product) {
   return [
     product.name, product.summary, product.description, product.deliveryType,
-    categories.find(({ id }) => id === product.category)?.name,
+    product.categoryName,
     ...scenarios.filter(({ id }) => product.scenarios.includes(id)).map(({ name }) => name),
     ...product.skus.map(({ name }) => name),
   ].join(" ").toLocaleLowerCase("zh-CN");
@@ -56,10 +56,26 @@ function matchesTerms(product: Product, terms: readonly string[]) {
   return terms.every((term) => text.includes(term));
 }
 
-export function filterProducts(products: readonly Product[], filters: Filters) {
+export function descendantCategories(category: string, categories: readonly PublicCategory[]) {
+  const ids = new Set([category]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const item of categories) {
+      if (item.parentId && ids.has(item.parentId) && !ids.has(item.id)) {
+        ids.add(item.id);
+        changed = true;
+      }
+    }
+  }
+  return ids;
+}
+
+export function filterProducts(products: readonly Product[], filters: Filters, categories: readonly PublicCategory[] = []) {
+  const subcategories = descendantCategories(filters.category, categories);
   const terms = filters.q.toLocaleLowerCase("zh-CN").split(/\s+/).filter(Boolean);
   const filtered = products.filter((product) =>
-    (!filters.category || product.category === filters.category) &&
+    (!filters.category || subcategories.has(product.category)) &&
     (!filters.scenario || product.scenarios.includes(filters.scenario)) &&
     (!filters.price || product.skus.some(({ price }) => price.mode === filters.price)) &&
     matchesTerms(product, terms),

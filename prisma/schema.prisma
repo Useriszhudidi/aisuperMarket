@@ -5,3 +5,261 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum Role {
+  CUSTOMER
+  OPS
+  FINANCE
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  ARCHIVED
+}
+
+enum RecordStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum OfferStatus {
+  DRAFT
+  CONFIRMED
+  PAUSED
+  ARCHIVED
+}
+
+enum AuthorizationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PriceMode {
+  FIXED
+  QUOTE
+}
+
+enum BillingKind {
+  ONE_TIME
+  FIXED_PERIOD
+  CREDIT_PACK
+  PROJECT
+}
+
+enum DeliveryKind {
+  LICENSE
+  DIGITAL
+  API_CREDITS
+  MANUAL_SERVICE
+  PHYSICAL
+  CUSTOM_PROJECT
+}
+
+enum Currency {
+  CNY
+}
+
+model User {
+  id            String      @id @default(cuid())
+  name          String
+  email         String      @unique
+  emailVerified Boolean     @default(false)
+  image         String?
+  role          Role        @default(CUSTOMER)
+  status        UserStatus  @default(ACTIVE)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  auditLogs     AuditLog[]
+
+  @@index([role, status])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model RateLimit {
+  id          String @id @default(cuid())
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}
+
+model AdminBootstrap {
+  id        String   @id
+  createdAt DateTime @default(now())
+}
+
+model Category {
+  id        String       @id @default(cuid())
+  slug      String       @unique
+  name      String
+  parentId  String?
+  parent    Category?    @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Category[]   @relation("CategoryTree")
+  status    RecordStatus @default(DRAFT)
+  artwork   String       @default("documents")
+  sortOrder Int          @default(0)
+  isDemo    Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  products  Product[]
+
+  @@index([parentId, status, sortOrder])
+}
+
+model Product {
+  id             String       @id @default(cuid())
+  slug           String       @unique
+  name           String
+  summary        String
+  description    String
+  audience       String
+  scenes         String[]
+  coverUrl       String?
+  detailMedia    String[]
+  status         RecordStatus @default(DRAFT)
+  isDemo         Boolean      @default(false)
+  categoryId     String
+  category       Category     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  skus           Sku[]
+
+  @@index([categoryId, status])
+  @@index([status, isDemo, updatedAt])
+}
+
+model Sku {
+  id                  String              @id @default(cuid())
+  productId           String
+  product             Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  code                String
+  name                String
+  description         String
+  audience            String
+  scenes              String[]
+  status              RecordStatus        @default(DRAFT)
+  priceMode           PriceMode
+  currency            Currency            @default(CNY)
+  priceCents          Int?
+  billingKind         BillingKind
+  billingLabel        String
+  deliveryKind        DeliveryKind
+  delivery            String
+  timing              String
+  limits              String
+  refundPolicyVersion String
+  support             String
+  saleEnabled         Boolean             @default(false)
+  minMarginBps        Int?
+  authorization       AuthorizationStatus @default(PENDING)
+  authorizationRef    String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  offers              SupplierOffer[]
+
+  @@unique([productId, code])
+  @@index([productId, status, priceMode])
+}
+
+model Supplier {
+  id         String          @id @default(cuid())
+  code       String          @unique
+  name       String
+  contactRef String?
+  notes      String?
+  status     RecordStatus    @default(DRAFT)
+  isDemo     Boolean         @default(false)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  offers     SupplierOffer[]
+
+  @@index([status, name])
+}
+
+model SupplierOffer {
+  id               String              @id @default(cuid())
+  skuId            String
+  sku              Sku                 @relation(fields: [skuId], references: [id], onDelete: Restrict)
+  supplierId       String
+  supplier         Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  label            String
+  costCents        Int?
+  currency         Currency            @default(CNY)
+  authorization    AuthorizationStatus @default(PENDING)
+  authorizationRef String?
+  status           OfferStatus         @default(DRAFT)
+  validFrom        DateTime?
+  validUntil       DateTime?
+  leadTime         String
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@unique([skuId, supplierId, label])
+  @@index([skuId, status, validUntil])
+  @@index([supplierId, status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action     String
+  entity     String
+  entityId   String
+  change     Json
+  createdAt  DateTime @default(now())
+
+  @@index([entity, entityId, createdAt])
+  @@index([actorId, createdAt])
+}

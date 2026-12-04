@@ -1,0 +1,116 @@
+import { randomBytes } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { db } from "@/lib/db";
+import { bootstrapAdmin, createManagedUser } from "@/lib/auth/accounts";
+import { readPublicCatalog } from "@/server/catalog/public";
+import { writeAdmin } from "@/server/admin/write";
+
+const prefix = `it-${randomBytes(5).toString("hex")}`;
+const password = randomBytes(18).toString("hex");
+let admin: string;
+let ops: string;
+let finance: string;
+let customer: string;
+const publicCatalog = (now?: Date) => readPublicCatalog(db, false, { slug: `${prefix}-product` }, now);
+const category = { slug: `${prefix}-category`, name: "集成测试分类", status: "ACTIVE", artwork: "documents", sortOrder: 1 };
+const supplier = { code: `${prefix}-supplier`, name: "集成测试供应商", status: "ACTIVE", contactRef: "INTERNAL.CONTACT" };
+
+describe("stage 03 PostgreSQL production boundaries", () => {
+  beforeAll(async () => {
+    admin = await bootstrapAdmin({ name: "初始管理", email: `${prefix}-admin@example.test`, password });
+    const passwordHash = await hashPassword(password);
+    const create = async (role: "OPS" | "FINANCE" | "CUSTOMER") => (
+      await createManagedUser(db, { name: role, email: `${prefix}-${role.toLowerCase()}@example.test`, passwordHash, role, status: "ACTIVE" })
+    ).id;
+    [ops, finance, customer] = await Promise.all([create("OPS"), create("FINANCE"), create("CUSTOMER")]);
+  });
+
+  afterAll(async () => { await db.$disconnect(); });
+
+  it("keeps seeded demonstrations out of the production-facing read boundary", async () => {
+    expect(await db.product.count({ where: { isDemo: true } })).toBeGreaterThan(0);
+    expect((await readPublicCatalog(db, true)).products.some(({ demo }) => demo)).toBe(true);
+    expect((await readPublicCatalog(db, false)).products.some(({ demo }) => demo)).toBe(false);
+  });
+
+  it("initializes only one administrator and persists a real password hash", async () => {
+    const account = await db.account.findFirstOrThrow({ where: { userId: admin } });
+    expect(account.password).not.toEqual(password);
+    expect(await verifyPassword({ hash: account.password!, password })).toBe(true);
+    await expect(bootstrapAdmin({ name: "重复管理员", email: `${prefix}-again@example.test`, password })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("enforces mutation roles and rejects administrator self-modification", async () => {
+    await expect(writeAdmin("no-such-user", "categories", category)).rejects.toMatchObject({ status: 403 });
+    await expect(writeAdmin(customer, "categories", category)).rejects.toMatchObject({ status: 403 });
+    await expect(writeAdmin(finance, "categories", category)).rejects.toMatchObject({ status: 403 });
+    await expect(writeAdmin(ops, "users", {})).rejects.toMatchObject({ status: 403 });
+    const user = await db.user.findUniqueOrThrow({ where: { id: admin } });
+    await expect(writeAdmin(admin, "users", {
+      id: admin, revision: user.updatedAt.toISOString(), name: user.name, email: user.email, role: "FINANCE", status: "ACTIVE",
+    })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("persists catalog changes and degrades fixed prices when authorizations, supply or margin fail", async () => {
+    const root = await writeAdmin(ops, "categories", category);
+    const child = await writeAdmin(ops, "categories", { ...category, slug: `${prefix}-child`, parentId: root.id });
+    const parent = await db.category.findUniqueOrThrow({ where: { id: root.id } });
+    await expect(writeAdmin(ops, "categories", { ...category, id: root.id, parentId: child.id, revision: parent.updatedAt.toISOString() }))
+      .rejects.toMatchObject({ status: 409 });
+    const supplierRow = await writeAdmin(ops, "suppliers", supplier);
+    const productData = {
+      slug: `${prefix}-product`, name: "集成测试商品", summary: "独立数据库的搜索摘要", description: "公开介绍",
+      status: "DRAFT", categoryId: child.id, audience: "测试用户", scenes: "office",
+      coverUrl: "/market/documents.webp", detailMedia: "/market/video.webp",
+    };
+    const product = await writeAdmin(ops, "products", productData);
+    expect((await publicCatalog()).products).toHaveLength(0);
+    const skuData = {
+      productId: product.id, code: "starter", name: "标准规格", description: "固定价测试", audience: "测试用户", scenes: "office",
+      status: "ACTIVE", priceMode: "FIXED", priceCents: 10000, billingKind: "ONE_TIME", billingLabel: "套",
+      deliveryKind: "DIGITAL", delivery: "方案文件", timing: "两天", limits: "单人使用", refundPolicyVersion: "V1",
+      support: "根据书面服务条款执行", authorization: "VERIFIED", authorizationRef: "INTERNAL.SKU.EVIDENCE", minMarginBps: 1500,
+    };
+    const sku = await writeAdmin(ops, "skus", skuData);
+    const saveSku = async (extra: Record<string, unknown>) => writeAdmin(ops, "skus", {
+      ...skuData, id: sku.id, revision: (await db.sku.findUniqueOrThrow({ where: { id: sku.id } })).updatedAt.toISOString(), ...extra,
+    });
+    await expect(saveSku({ saleEnabled: true })).rejects.toMatchObject({ status: 409 });
+    const now = new Date();
+    const later = new Date(now.getTime() + 60_000);
+    const offerData = {
+      skuId: sku.id, supplierId: supplierRow.id, label: "测试供货", status: "CONFIRMED", costCents: 8500,
+      authorization: "VERIFIED", authorizationRef: "INTERNAL.OFFER.EVIDENCE", leadTime: "两个工作日",
+      validFrom: new Date(now.getTime() - 60_000).toISOString(), validUntil: later.toISOString(),
+    };
+    const offer = await writeAdmin(ops, "offers", { ...offerData, costCents: 8501 });
+    const updateOffer = async (extra: Record<string, unknown>) => writeAdmin(ops, "offers", {
+      ...offerData, id: offer.id, revision: (await db.supplierOffer.findUniqueOrThrow({ where: { id: offer.id } })).updatedAt.toISOString(), ...extra,
+    });
+    await expect(saveSku({ saleEnabled: true })).rejects.toMatchObject({ status: 409 });
+    await updateOffer({ authorization: "PENDING", authorizationRef: "" });
+    await expect(saveSku({ saleEnabled: true })).rejects.toMatchObject({ status: 409 });
+    await updateOffer({});
+    await saveSku({ saleEnabled: true });
+    const saveProduct = async (extra: Record<string, unknown>) => writeAdmin(ops, "products", {
+      ...productData, id: product.id, revision: (await db.product.findUniqueOrThrow({ where: { id: product.id } })).updatedAt.toISOString(), ...extra,
+    });
+    await saveProduct({ status: "ACTIVE", name: "更新后的公开商品" });
+    const catalog = await publicCatalog(now);
+    expect(catalog.products[0]).toMatchObject({
+      name: "更新后的公开商品", category: `${prefix}-child`, detailMedia: ["/market/video.webp"],
+      skus: [{ price: { mode: "fixed", cents: 10000 } }],
+    });
+    const serialized = JSON.stringify(catalog);
+    expect(serialized).not.toMatch(/8500|INTERNAL\.|costCents|authorizationRef|supplierId/);
+    expect((await publicCatalog(later)).products[0].skus[0].price.mode).toBe("quote");
+    await updateOffer({ status: "PAUSED" });
+    expect((await publicCatalog()).products[0].skus[0].price.mode).toBe("quote");
+    await saveProduct({ status: "PAUSED" });
+    expect((await publicCatalog()).products).toHaveLength(0);
+    await saveProduct({ status: "ARCHIVED" });
+    expect((await db.auditLog.findMany({ where: { entityId: product.id }, select: { action: true } })).map((entry) => entry.action))
+      .toContain("ARCHIVE");
+  });
+});

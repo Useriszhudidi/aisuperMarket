@@ -1,15 +1,3 @@
-export const categories = [
-  { id: "software", name: "AI 软件", icon: "grid" },
-  { id: "models", name: "模型与 API", icon: "layers" },
-  { id: "agents", name: "智能体与工作流", icon: "workflow" },
-  { id: "assets", name: "数字商品", icon: "file" },
-  { id: "media", name: "创意制作", icon: "film" },
-  { id: "services", name: "定制服务", icon: "briefcase" },
-  { id: "learning", name: "教育培训", icon: "book" },
-  { id: "compute", name: "算力与部署", icon: "chip" },
-  { id: "hardware", name: "AI 硬件", icon: "box" },
-] as const;
-
 export const scenarios = [
   { id: "writing", name: "文案写作", icon: "pen", keywords: ["写作", "文案", "文章", "纪要"] },
   { id: "design", name: "设计制图", icon: "image", keywords: ["设计", "制图", "海报", "图片"] },
@@ -20,7 +8,7 @@ export const scenarios = [
   { id: "automation", name: "企业自动化", icon: "workflow", keywords: ["自动化", "客服", "工单", "企业", "流程", "知识库"] },
 ] as const;
 
-export type CategoryId = (typeof categories)[number]["id"];
+export type CategoryId = string;
 export type ScenarioId = (typeof scenarios)[number]["id"];
 export type Artwork = "documents" | "video" | "nodes" | "compute";
 export type Price = { mode: "fixed"; cents: number; billing: string } | { mode: "quote" };
@@ -33,12 +21,18 @@ export type Sku = {
   timing: string;
   limits: string;
   support: string;
+  refundPolicyVersion?: string;
+  audience?: string;
 };
 
 export type Product = {
   slug: string;
   name: string;
   category: CategoryId;
+  categoryName?: string;
+  coverUrl?: string;
+  detailMedia?: readonly string[];
+  demo?: boolean;
   summary: string;
   description: string;
   audience: string;
@@ -48,7 +42,10 @@ export type Product = {
   skus: readonly [Sku, ...Sku[]];
 };
 
+export type PublicCategory = { id: CategoryId; parentId: CategoryId | null; name: string; depth: number };
+
 export type Catalog = {
+  categories: readonly PublicCategory[];
   preview: boolean;
   products: readonly Product[];
 };

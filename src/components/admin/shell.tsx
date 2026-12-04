@@ -1,0 +1,28 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { Role } from "@prisma/client";
+import { Icon } from "@/components/market/icon";
+import { canManageCatalog, canManageUsers, roleLabels } from "@/lib/auth/permissions";
+import { titles } from "@/server/admin/read";
+import { resources, type Resource } from "@/server/admin/validation";
+
+export function AdminShell({ role, current, title, children }: {
+  role: Role; current?: Resource; title: string; children: ReactNode;
+}) {
+  return <div className="wrap page-space admin-shell">
+    <aside className="admin-sidebar">
+      <p className="eyebrow"><Icon name="briefcase" size={17} />运营后台</p>
+      <nav aria-label="后台导航">
+        <Link href="/admin" aria-current={!current ? "page" : undefined}>工作台</Link>
+        {resources.filter((resource) => resource === "users" ? canManageUsers(role) : canManageCatalog(role))
+          .map((resource) => <Link key={resource} href={`/admin/${resource}`} aria-current={current === resource ? "page" : undefined}>{titles[resource]}</Link>)}
+        <Link href="/account">个人中心</Link>
+      </nav>
+      <p className="field-hint">当前角色 · {roleLabels[role]}</p>
+    </aside>
+    <div className="admin-main">
+      <header className="page-heading"><h1>{title}</h1></header>
+      {children}
+    </div>
+  </div>;
+}

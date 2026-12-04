@@ -8,15 +8,15 @@ import { Icon } from "./icon";
 import { ProductArtwork } from "./product-card";
 import { PreviewNote, Price } from "./ui";
 
-type OptionDetails = Pick<Product, "name" | "skus" | "artwork"> & { preview: boolean; initialSku: string };
+type OptionDetails = Pick<Product, "name" | "skus" | "artwork" | "coverUrl"> & { preview: boolean; initialSku: string };
 
-export function ProductOptions({ name, skus, artwork, preview, initialSku }: OptionDetails) {
+export function ProductOptions({ name, skus, artwork, coverUrl, preview, initialSku }: OptionDetails) {
   const [selected, setSelected] = useState(initialSku);
   const sku = skus.find(({ id }) => id === selected) ?? skus[0];
   const quote = sku.price.mode === "quote";
 
   return <>
-    <div className="product-detail-art"><ProductArtwork art={artwork} />
+    <div className="product-detail-art"><ProductArtwork art={artwork} coverUrl={coverUrl} />
       <dl className="delivery-overview">
         <div><dt><Icon name="box" size={18} />交付内容</dt><dd>{sku.delivery}</dd></div>
         <div><dt><Icon name="clock" size={18} />预计交付</dt><dd>{sku.timing}</dd></div>
@@ -41,16 +41,16 @@ export function ProductOptions({ name, skus, artwork, preview, initialSku }: Opt
           <dl className="summary-list">
             <div><dt>商品</dt><dd>{name}</dd></div>
             <div><dt>规格</dt><dd>{sku.name}</dd></div>
-            <div><dt>样例单价</dt><dd><Price price={sku.price} /></dd></div>
+            <div><dt>{preview ? "演示单价" : "规格单价"}</dt><dd><Price price={sku.price} /></dd></div>
           </dl>
           <p>下单与付款暂未开放。</p>
         </MarketDialog>}
-      {preview && <PreviewNote>开发样例 · 下单与付款暂未开放</PreviewNote>}
+      <PreviewNote>{preview ? "开发演示 · 下单与付款暂未开放" : "下单与付款暂未开放"}</PreviewNote>
     </div>
     <section className="detail-panel" aria-labelledby="terms-heading">
       <h2 id="terms-heading">使用限制与售后</h2>
       <dl className="summary-list"><div><dt>使用限制</dt><dd>{sku.limits}</dd></div>
-        <div><dt>售后条款</dt><dd>{sku.support}</dd></div></dl>
+        <div><dt>售后条款</dt><dd>{sku.support}{sku.refundPolicyVersion && <>（版本 {sku.refundPolicyVersion}）</>}</dd></div></dl>
     </section>
   </>;
 }

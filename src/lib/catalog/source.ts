@@ -1,12 +1,9 @@
 import "server-only";
-import type { Catalog } from "./types";
+import { connection } from "next/server";
+import { db } from "@/lib/db";
+import { readPublicCatalog } from "@/server/catalog/public";
 
-// Stage 02 development adapter. Production exposes an empty catalog until the real source is connected.
-export async function getCatalog(): Promise<Catalog> {
-  if (process.env.NODE_ENV === "development") {
-    const { fixtures } = await import("./fixtures");
-    return { preview: true, products: fixtures };
-  }
-
-  return { preview: false, products: [] };
+export async function getCatalog(query: { slug?: string; take?: number } = {}) {
+  await connection();
+  return readPublicCatalog(db, process.env.NODE_ENV !== "production", query);
 }

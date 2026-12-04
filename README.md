@@ -78,7 +78,35 @@ pnpm db:migrate
 pnpm dev
 ```
 
-打开 `http://localhost:3000`。另开终端执行 `curl -i http://localhost:3000/api/health`。数据库连接成功时应返回 HTTP 200 和 `{"status":"ok"}`。停掉专用开发库后，接口应返回 HTTP 503 和 `{"status":"unavailable"}`。随后恢复开发库。目前 Prisma schema 无模型和待应用迁移，`db:migrate` 正常结果是已同步。
+打开 `http://localhost:3000`。另开终端执行 `curl -i http://localhost:3000/api/health`。数据库连接成功时应返回 HTTP 200 和 `{"status":"ok"}`。停掉专用开发库后，接口应返回 HTTP 503 和 `{"status":"unavailable"}`。随后恢复开发库。阶段 03 已提交认证与商品数据迁移，首次启动时应用该迁移。
+
+## 管理员与测试数据
+
+- 生产需设置 `AUTH_BASE_URL` 为实际的 HTTPS 来源，`AUTH_SECRET` 由部署方生成并保管，可使用 `openssl rand -hex 32`。反向代理必须覆盖 `x-market-client-ip`，并隔离应用端口，才应设置 `AUTH_PROXY_IP_HEADER=x-market-client-ip`。未配置可信来源时，登录限流使用共享计数。
+- 迁移完成后，在可信终端运行一次 `pnpm db:bootstrap-admin`。初始密码至少 16 字符，由标准输入读取。已有管理员或用过初始化标记时会拒绝重复创建。账号状态、角色和停用由管理员在 `/admin/users` 查看与维护。
+- 生产公开注册、邮箱验证与密码找回待接入正式通知渠道。生产结账与支付暂未开放。
+
+```bash
+read -rs admin_password
+printf '%s' "$admin_password" | AUTH_BOOTSTRAP_EMAIL='管理员的实际邮箱' pnpm db:bootstrap-admin
+unset admin_password
+```
+
+演示 seed 需要开发或测试模式、`DEMO_SEED=1` 及本机隔离库，例如 `ai_market_dev`。示例商品标记为演示，生产目录不会展示。测试使用两个新建的独立库，例如 `ai_market_stage03_test` 与 `ai_market_stage03_e2e`。在各自库应用迁移和 seed 后，分别运行集成测试和 E2E。
+
+```bash
+# 先设置 TEST_DATABASE_URL 和 E2E_DATABASE_URL 为已创建的本地隔离数据库地址。
+for stage_db in "$TEST_DATABASE_URL" "$E2E_DATABASE_URL"; do
+  DATABASE_URL="$stage_db" pnpm db:migrate:deploy
+  DATABASE_URL="$stage_db" NODE_ENV=test DEMO_SEED=1 pnpm db:seed
+done
+
+pnpm test:integration
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+如需使用已安装的 Chrome，运行 E2E 时将 `CHROME_EXECUTABLE` 指向其可执行文件。测试在新建库内验证一次性管理员初始化。
 
 ## 验证
 
@@ -90,7 +118,7 @@ pnpm build
 pnpm test:integration
 ```
 
-`db:seed` 仅限开发/测试。生产必须配置 `DATABASE_URL`；支付与 AI 默认关闭，生产禁止 mock 支付。CI 当前运行静态检查、单元测试和构建，真实数据库集成测试与 E2E 在后续业务阶段启用。
+`db:seed` 仅限开发/测试。生产必须配置 `DATABASE_URL`；支付与 AI 默认关闭，生产禁止 mock 支付。CI 当前运行静态检查、单元测试和构建，阶段 03 的 CI 配置包含独立 PostgreSQL 服务、数据库迁移、集成测试和浏览器 E2E。
 
 ## 开发指令包
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Icon } from "@/components/market/icon";
@@ -7,7 +8,7 @@ import { ProductOptions } from "@/components/market/product-options";
 import { CatalogLoading, PreviewNote } from "@/components/market/ui";
 import { marketUrl } from "@/lib/catalog/search";
 import { getCatalog } from "@/lib/catalog/source";
-import { categories, scenarios } from "@/lib/catalog/types";
+import { scenarios } from "@/lib/catalog/types";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -16,10 +17,10 @@ type Props = {
 export const metadata: Metadata = { title: "商品详情" };
 
 async function ProductContent({ params, searchParams }: Props) {
-  const [{ slug }, query, catalog] = await Promise.all([params, searchParams, getCatalog()]);
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const catalog = await getCatalog({ slug, take: 1 });
   const product = catalog.products.find((item) => item.slug === slug);
   if (!product) notFound();
-  const category = categories.find(({ id }) => id === product.category);
   const initialSku = product.skus.find(({ id }) => id === query.sku)?.id ?? product.skus[0].id;
 
   return <div className="wrap page-space">
@@ -27,16 +28,19 @@ async function ProductContent({ params, searchParams }: Props) {
       <Link href="/market">全部商品</Link><Icon name="chevron" size={13} />
       <span aria-current="page">{product.name}</span></nav>
     <header className="page-heading detail-heading">
-      <Link className="category-label" href={marketUrl({ category: product.category })}>{category?.name}</Link>
+      <Link className="category-label" href={marketUrl({ category: product.category })}>{product.categoryName}</Link>
       <h1>{product.name}</h1><p>{product.summary}</p>
-      {catalog.preview && <PreviewNote>开发样例 · {product.deliveryType}</PreviewNote>}
+      {product.demo && <PreviewNote>开发演示 · {product.deliveryType}</PreviewNote>}
     </header>
     <div className="detail-grid">
       <ProductOptions key={`${slug}/${initialSku}`} name={product.name} skus={product.skus} artwork={product.artwork}
-        preview={catalog.preview} initialSku={initialSku} />
+        coverUrl={product.coverUrl} preview={Boolean(product.demo)} initialSku={initialSku} />
       <section className="detail-panel product-overview" aria-labelledby="overview-heading">
         <h2 id="overview-heading">商品介绍</h2><p>{product.description}</p>
         <h3>适用人群</h3><p>{product.audience}</p>
+        {product.detailMedia?.length ? <div className="detail-gallery">{product.detailMedia.map((src, index) =>
+          <Image key={src} src={src} alt={`${product.name}详情图 ${index + 1}`} width={640} height={420}
+            referrerPolicy="no-referrer" unoptimized />)}</div> : null}
         <div className="detail-scenarios" aria-label="适用场景">{scenarios.filter(({ id }) => product.scenarios.includes(id))
           .map(({ id, name }) => <Link key={id} href={marketUrl({ scenario: id })}>{name}<Icon name="chevron" size={13} /></Link>)}</div>
       </section>

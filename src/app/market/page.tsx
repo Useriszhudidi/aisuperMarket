@@ -3,22 +3,23 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { MarketDialog } from "@/components/market/dialog";
 import { Icon } from "@/components/market/icon";
+import { Pagination, pageNumber } from "@/components/market/pagination";
 import { ProductCard } from "@/components/market/product-card";
 import { CatalogLoading, PreviewNote, Search, StatePanel, TextLink } from "@/components/market/ui";
 import { filterProducts, marketUrl, readFilters, type Filters } from "@/lib/catalog/search";
 import { getCatalog } from "@/lib/catalog/source";
-import { categories, scenarios } from "@/lib/catalog/types";
+import { scenarios, type PublicCategory } from "@/lib/catalog/types";
 
 export const metadata: Metadata = { title: "全部商品" };
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-function FiltersForm({ filters, label }: { filters: Filters; label: string }) {
+function FiltersForm({ filters, label, categories }: { filters: Filters; label: string; categories: readonly PublicCategory[] }) {
   return <form action="/market" className="filters-form" aria-label={label}>
     {filters.q && <input type="hidden" name="q" value={filters.q} />}
     <fieldset>
       <legend>商品分类</legend>
       <label className="filter-option"><input type="radio" name="category" value="" defaultChecked={!filters.category} />全部分类</label>
-      {categories.map(({ id, name }) => <label className="filter-option" key={id}>
+      {categories.map(({ id, name, depth }) => <label className="filter-option" key={id} style={{ paddingInlineStart: Math.min(depth, 3) * 8 }}>
         <input type="radio" name="category" value={id} defaultChecked={filters.category === id} />{name}
       </label>)}
     </fieldset>
@@ -48,7 +49,16 @@ function FiltersForm({ filters, label }: { filters: Filters; label: string }) {
 async function MarketContent({ searchParams }: Props) {
   const [query, catalog] = await Promise.all([searchParams, getCatalog()]);
   const filters = readFilters(query);
-  const products = filterProducts(catalog.products, filters);
+  const { categories } = catalog;
+  const products = filterProducts(catalog.products, filters, categories);
+  const pageSize = 12;
+  const pages = Math.max(1, Math.ceil(products.length / pageSize));
+  const page = Math.min(pages, pageNumber(query.page));
+  const visibleProducts = products.slice((page - 1) * pageSize, page * pageSize);
+  const pageHref = (target: number) => {
+    const url = marketUrl(filters);
+    return target === 1 ? url : `${url}${url.includes("?") ? "&" : "?"}page=${target}`;
+  };
   const category = categories.find(({ id }) => id === filters.category);
   const scenario = scenarios.find(({ id }) => id === filters.scenario);
   const filterCount = Number(Boolean(category)) + Number(Boolean(scenario)) + Number(Boolean(filters.price));
@@ -73,7 +83,7 @@ async function MarketContent({ searchParams }: Props) {
     <div className="market-layout">
       <aside className="desktop-filters" aria-label="筛选商品">
         <h2><Icon name="sliders" size={19} />筛选商品</h2>
-        <FiltersForm filters={filters} label="桌面商品筛选" key={marketUrl(filters)} />
+        <FiltersForm categories={categories} filters={filters} label="桌面商品筛选" key={marketUrl(filters)} />
       </aside>
       <section className="market-results" aria-labelledby="results-heading">
         <div className="results-search">
@@ -85,22 +95,23 @@ async function MarketContent({ searchParams }: Props) {
           </>} />
           <div className="mobile-filters" key={`filters-${marketUrl(filters)}`}>
             <MarketDialog title="筛选商品" drawer trigger={<><Icon name="sliders" size={17} />筛选{filterCount ? ` (${filterCount})` : ""}</>}>
-              <FiltersForm filters={filters} label="移动端商品筛选" />
+              <FiltersForm categories={categories} filters={filters} label="移动端商品筛选" />
             </MarketDialog>
           </div>
         </div>
         <div className="results-toolbar">
           <h2 id="results-heading">{filters.q ? <>“{filters.q}”的搜索结果</> : "商品列表"} <span>共 {products.length} 件</span></h2>
-          {catalog.preview && <PreviewNote>开发样例</PreviewNote>}
+          {visibleProducts.some(({ demo }) => demo) && <PreviewNote>开发演示</PreviewNote>}
         </div>
         {filterCount > 0 && <div className="active-filters" aria-label="已应用筛选">
           {applied.map(({ name, href }) => name && <Link key={name} href={href} aria-label={`移除筛选：${name}`}>{name}<Icon name="close" size={14} /></Link>)}
         </div>}
-        {products.length ? <div className="product-grid market-grid">{products.map((product) =>
+        {visibleProducts.length ? <div className="product-grid market-grid">{visibleProducts.map((product) =>
           <ProductCard key={product.slug} product={product} quoteOnly={filters.price === "quote"} />)}</div>
           : <StatePanel title={catalog.products.length ? "没有符合条件的商品" : "商品暂未上架"}
               description={catalog.products.length ? "试试更短的关键词，或清除筛选后重新浏览。" : "商品目录开放后，可在这里浏览价格、规格和交付方式。"}
               action={catalog.products.length ? <TextLink href="/market">清除搜索和筛选</TextLink> : <TextLink href="/request">前往 AI 需求导购</TextLink>} />}
+          <Pagination page={page} pages={pages} href={pageHref} />
       </section>
     </div>
   </div>;
