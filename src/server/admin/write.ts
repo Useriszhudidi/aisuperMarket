@@ -97,13 +97,18 @@ async function saveSupplier(tx: Tx, data: z.infer<typeof supplierForm>, target: 
   return existing ? tx.supplier.update({ where: { id: existing.id }, data }) : tx.supplier.create({ data });
 }
 
-async function saveOffer(tx: Tx, data: z.infer<typeof offerForm>, target: Meta) {
+async function saveOffer(tx: Tx, data: z.infer<typeof offerForm>, target: Meta, isAdmin: boolean) {
   const existing = target.id ? await tx.supplierOffer.findUnique({ where: { id: target.id } }) : null;
   revision(existing, target);
   if (existing && (existing.skuId !== data.skuId || existing.supplierId !== data.supplierId)) {
     throw new HttpError(409, "已建供货方案不能转移规格或供应商");
   }
-  const sku = await tx.sku.findUnique({ where: { id: data.skuId }, select: { status: true } });
+  if (data.selfFulfilled !== undefined && data.selfFulfilled !== (existing?.selfFulfilled ?? false) && !isAdmin) {
+    throw new HttpError(403, "仅管理员可设置自有履约资格");
+  }
+  const sku = await tx.sku.findUnique({ where: { id: data.skuId }, select: { status: true, deliveryKind: true } });
+  if (data.selfFulfilled && sku?.deliveryKind === "PHYSICAL") throw new HttpError(400, "实物规格使用实体采购");
+
   const supplier = await tx.supplier.findUnique({ where: { id: data.supplierId }, select: { status: true } });
   if (!sku || !supplier || (data.status !== "ARCHIVED" && (sku.status === "ARCHIVED" || supplier.status === "ARCHIVED"))) {
     throw new HttpError(400, "关联规格或供应商不可用");
@@ -146,7 +151,7 @@ export async function writeAdmin(actorId: string, resource: Resource, input: unk
             case "products": return saveProduct(tx, parse(productForm, input), target);
             case "skus": return saveSku(tx, parse(skuForm, input), target);
             case "suppliers": return saveSupplier(tx, parse(supplierForm, input), target);
-            case "offers": return saveOffer(tx, parse(offerForm, input), target);
+            case "offers": return saveOffer(tx, parse(offerForm, input), target, current.role === "ADMIN");
             case "users": return saveUser(tx, account!, target, actorId, passwordHash);
           }
         })();
@@ -156,6 +161,7 @@ export async function writeAdmin(actorId: string, resource: Resource, input: unk
           change: { status: row.status,
             ...("role" in row ? { role: row.role } : {}),
             ...("authorization" in row ? { authorization: row.authorization } : {}),
+            ...("selfFulfilled" in row ? { selfFulfilled: row.selfFulfilled } : {}),
             ...("saleEnabled" in row ? { priceMode: row.priceMode, saleEnabled: row.saleEnabled } : {}),
           },
         } });

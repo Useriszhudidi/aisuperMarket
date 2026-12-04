@@ -1,0 +1,126 @@
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { env } from "@/lib/env";
+import { pageNumber } from "@/components/market/pagination";
+import { procurementStatusLabels } from "@/lib/fulfillment/labels";
+import { frozenRefunds } from "./transaction";
+
+type Query = Record<string, string | string[] | undefined>;
+const limit = 15;
+const queryText = (query: Query) => typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
+const scope = env.NODE_ENV === "production" ? { provider: { not: "mock" } } : {};
+const activeUnknown = { status: "PROCESSING", attempts: { some: { status: "UNKNOWN" } } } as const;
+const expenseReview = { spends: { some: { exception: true } } } as const;
+const paid = { status: "SUCCEEDED", ...scope } as const;
+const orderSummary = {
+  id: true, number: true, status: true,
+  item: { select: { productName: true, skuName: true, skuId: true, estimatedCostCents: true, deliveryKind: true, supplierOfferId: true } },
+} satisfies Prisma.OrderSelect;
+
+function paging(query: Query, total: number) {
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(pages, pageNumber(query.page));
+  return { pages, page, total, skip: (page - 1) * limit, take: limit };
+}
+
+export async function listProcurement(query: Query) {
+  const q = queryText(query);
+  const status = Object.keys(procurementStatusLabels).find((key) => key === query.status) as keyof typeof procurementStatusLabels | undefined;
+  const search = { contains: q, mode: "insensitive" as const };
+  const where: Prisma.ProcurementWhereInput = {
+    payment: scope,
+    AND: [
+      status === "ON_HOLD" ? { OR: [{ status }, activeUnknown, expenseReview] }
+        : status === "PROCESSING" ? { status, NOT: [activeUnknown, expenseReview] }
+        : status ? { status, NOT: expenseReview } : {},
+      q ? { OR: [{ order: { number: search } }, { order: { item: { productName: search } } }] } : {},
+    ],
+  };
+  const page = paging(query, await db.procurement.count({ where }));
+  const rows = await db.procurement.findMany({
+    where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: page.skip, take: limit,
+    select: { id: true, status: true, holdReason: true, actualCostCents: true, purchasedAt: true,
+      order: { select: orderSummary },
+      supplierOffer: { select: { label: true, supplier: { select: { name: true } } } },
+      payment: { select: { verifiedAt: true, provider: true } },
+      spends: { where: { exception: true }, select: { id: true }, take: 1 },
+      attempts: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, operator: { select: { name: true } } } },
+    },
+  });
+  return { ...page, q, status, rows };
+}
+
+export async function procurementDetail(id: string) {
+  const row = await db.procurement.findFirst({ where: { id, payment: scope }, select: {
+    id: true, supplierOfferId: true, status: true, actualCostCents: true, holdReason: true, purchasedAt: true, createdAt: true,
+    order: { select: { ...orderSummary, recipient: { select: { confirmedAt: true } },
+      refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } } } },
+    payment: { select: { provider: true, verifiedAt: true } },
+    spends: { orderBy: { createdAt: "asc" }, select: {
+      id: true, amountCents: true, externalOrderRef: true, evidenceRef: true, simulated: true, exception: true, createdAt: true,
+      actor: { select: { name: true } },
+    } },
+    attempts: { orderBy: { createdAt: "desc" }, select: {
+      id: true, operatorId: true, operator: { select: { name: true } }, reviewer: { select: { name: true } },
+      supplierName: true, offerLabel: true, plannedCostCents: true, actualCostCents: true, selfFulfilled: true, simulated: true,
+      status: true, externalOrderRef: true, evidenceRef: true, reason: true, eta: true, endedAt: true, createdAt: true,
+    } },
+  } });
+  if (!row?.order.item) return null;
+  const [offers, history] = await Promise.all([
+    db.supplierOffer.findMany({ where: {
+      skuId: row.order.item.skuId,
+      OR: [{ id: row.supplierOfferId }, { status: "CONFIRMED", supplier: { status: "ACTIVE", ...(row.payment.provider === "mock" ? {} : { isDemo: false }) } }],
+    }, select: { id: true, label: true, costCents: true, supplier: { select: { name: true } } }, orderBy: { label: "asc" } }),
+    db.auditLog.findMany({ where: { entity: "procurement", entityId: id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, action: true, createdAt: true, actor: { select: { name: true } } } }),
+  ]);
+  return { ...row, offers, history };
+}
+
+const clientVersion = {
+  id: true, version: true, event: true, summary: true, instructions: true, expiresAt: true,
+  carrier: true, trackingRef: true, secretKind: true, occurredAt: true,
+} satisfies Prisma.DeliveryVersionSelect;
+
+export async function listDeliveries(query: Query) {
+  const q = queryText(query);
+  const status = ["PENDING", "DELIVERED", "ACCEPTED"].find((value) => value === query.status) as "PENDING" | "DELIVERED" | "ACCEPTED" | undefined;
+  const find = { contains: q, mode: "insensitive" as const };
+  const where: Prisma.OrderWhereInput = {
+    procurement: { status: "PURCHASED" }, payments: { some: paid },
+    AND: [
+      status === "PENDING" ? { OR: [{ delivery: null }, { delivery: { status } }] } : status ? { delivery: { status } } : {},
+      q ? { OR: [{ number: find }, { item: { productName: find } }] } : {},
+    ],
+  };
+  const page = paging(query, await db.order.count({ where }));
+  const rows = await db.order.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: page.skip, take: limit,
+    select: { ...orderSummary, procurement: { select: { purchasedAt: true } }, payments: { where: paid, select: { provider: true } },
+      delivery: { select: { status: true, deliveredAt: true, acceptedAt: true } } } });
+  return { ...page, q, status, rows };
+}
+
+export function deliveryDetail(orderId: string) {
+  return db.order.findFirst({ where: { id: orderId, payments: { some: paid }, procurement: { status: "PURCHASED" } },
+    select: { ...orderSummary, payments: { where: paid, select: { provider: true } },
+      procurement: { select: { spends: { where: { exception: true }, take: 1, select: { id: true } } } },
+      refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } },
+      delivery: { select: { status: true, acceptedAt: true,
+        versions: { orderBy: { version: "desc" },
+          select: { ...clientVersion, evidenceRef: true, actor: { select: { name: true } } } } } },
+    },
+  });
+}
+
+export function ownedFulfillment(buyerId: string, id: string) {
+  return db.order.findFirst({ where: { id, buyerId }, select: {
+    id: true, status: true, item: { select: { deliveryKind: true } }, recipient: { select: { confirmedAt: true } },
+    payments: { where: paid, select: { verifiedAt: true, provider: true } },
+    procurement: { select: { status: true, purchasedAt: true, spends: { where: { exception: true }, take: 1, select: { id: true } }, _count: { select: { attempts: true } },
+      attempts: { where: { status: "UNKNOWN" }, take: 1, select: { status: true } } } },
+    refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } },
+    delivery: { select: { status: true, deliveredAt: true, acceptedAt: true,
+      versions: { orderBy: { version: "desc" }, select: clientVersion } } },
+  } });
+}

@@ -80,7 +80,7 @@ export const supplierForm = z.object({
   code: slug, name, status: state, contactRef: nullableText(500), notes: nullableText(1200),
 });
 export const offerForm = z.object({
-  supplierId: id, skuId: id, label: text(100), status: z.enum(offerStatuses), costCents: nullableCents,
+  supplierId: id, skuId: id, label: text(100), status: z.enum(offerStatuses), costCents: nullableCents, selfFulfilled: z.boolean().optional(),
   authorization: auth, authorizationRef: nullableText(500), validFrom: datetime, validUntil: datetime, leadTime: text(200),
 }).superRefine((value, context) => {
   if (value.authorization === "VERIFIED" && !value.authorizationRef) context.addIssue({

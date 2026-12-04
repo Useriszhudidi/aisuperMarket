@@ -3,12 +3,13 @@ import type { ReactNode } from "react";
 import type { Role } from "@prisma/client";
 import { Icon } from "@/components/market/icon";
 import { canManageCatalog, canManageUsers, roleLabels } from "@/lib/auth/permissions";
+import { canOperateFulfillment } from "@/server/fulfillment/transaction";
 import { canViewPayments } from "@/server/payments/config";
 import { titles } from "@/server/admin/read";
 import { resources, type Resource } from "@/server/admin/validation";
 
 export function AdminShell({ role, current, title, children }: {
-  role: Role; current?: Resource | "orders" | "payments" | "procurement"; title: string; children: ReactNode;
+  role: Role; current?: Resource | "orders" | "payments" | "procurement" | "deliveries"; title: string; children: ReactNode;
 }) {
   return <div className="wrap page-space admin-shell">
     <aside className="admin-sidebar">
@@ -18,6 +19,7 @@ export function AdminShell({ role, current, title, children }: {
         <Link href="/admin/orders" aria-current={current === "orders" ? "page" : undefined}>订单管理</Link>
         {canViewPayments(role) && <Link href="/admin/payments" aria-current={current === "payments" ? "page" : undefined}>支付管理</Link>}
         <Link href="/admin/procurement" aria-current={current === "procurement" ? "page" : undefined}>采购任务</Link>
+        {canOperateFulfillment(role) && <Link href="/admin/deliveries" aria-current={current === "deliveries" ? "page" : undefined}>交付管理</Link>}
         {resources.filter((resource) => resource === "users" ? canManageUsers(role) : canManageCatalog(role))
           .map((resource) => <Link key={resource} href={`/admin/${resource}`} aria-current={current === resource ? "page" : undefined}>{titles[resource]}</Link>)}
         <Link href="/account">个人中心</Link>

@@ -16,10 +16,6 @@ export const paymentExceptionLabels = {
   AMOUNT_MISMATCH: "金额不符", CURRENCY_MISMATCH: "币种不符", REFERENCE_CONFLICT: "流水或通知冲突",
   DUPLICATE_PAYMENT: "不同流水重复付款", LATE_PAYMENT: "取消或过期后到账", STATUS_UNKNOWN: "支付结果未知",
 };
-export const procurementStatusLabels = {
-  PENDING: "待采购", ON_HOLD: "待核查", PROCESSING: "处理中", PURCHASED: "已采购", FAILED: "采购失败", CANCELLED: "已取消",
-};
-export const holdReasonLabels = { OFFER_UNAVAILABLE: "供货或授权失效，或毛利不足", COST_INCREASED: "成本高于成交快照" };
 export const providerLabels: Record<string, string> = { mock: "开发模拟", manual: "正式商户人工核验" };
 
 const outcomeLabels = { VERIFIED: "已核验到账", EXCEPTION: "支付异常", IGNORED: "已幂等处理" };
@@ -65,22 +61,4 @@ export async function listPaymentActivity(query: Query) {
     evidence: event.evidenceRef ? `${event.evidenceType === "BANK_STATEMENT" ? "银行流水" : "商户账单"} · ${event.evidenceRef} · ${event.reviewer?.name ?? "核验员"}` : null,
     receiptRecorded: Boolean(event.receipt),
   })) };
-}
-
-export async function listProcurement(query: Query) {
-  const q = queryText(query);
-  const status = query.status === "PENDING" || query.status === "ON_HOLD" ? query.status : "";
-  const search = { contains: q, mode: "insensitive" as const };
-  const where: Prisma.ProcurementWhereInput = {
-    status: status || { in: ["PENDING", "ON_HOLD"] },
-    OR: q ? [{ order: { number: search } }, { order: { item: { productName: search } } }] : undefined,
-  };
-  const pagination = paging(query, await db.procurement.count({ where }));
-  const rows = await db.procurement.findMany({
-    where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: pagination.skip, take: limit,
-    select: { id: true, status: true, holdReason: true, createdAt: true,
-      order: { select: { id: true, number: true, item: { select: { productName: true, skuName: true, supplierName: true, supplierOfferLabel: true } } } },
-      payment: { select: { verifiedAt: true, provider: true } } },
-  });
-  return { ...pagination, q, status, rows };
 }

@@ -79,6 +79,11 @@ model User {
   auditLogs     AuditLog[]
   orders        Order[]
   verifiedPaymentEvents PaymentEvent[]
+  procurementAttempts ProcurementAttempt[] @relation("ProcurementOperator")
+  procurementUpdates ProcurementAttempt[] @relation("ProcurementReviewer")
+  deliveryVersions DeliveryVersion[]
+  refundRequests Refund[]
+  procurementSpends ProcurementSpend[]
 
   @@index([role, status])
 }
@@ -226,6 +231,8 @@ model Supplier {
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
   offers     SupplierOffer[]
+  procurementSpends ProcurementSpend[]
+  procurementAttempts ProcurementAttempt[]
 
   @@index([status, name])
 }
@@ -247,7 +254,9 @@ model SupplierOffer {
   leadTime         String
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
+  selfFulfilled    Boolean             @default(false)
   orderItems       OrderItem[]
+  procurementAttempts ProcurementAttempt[]
   procurements     Procurement[]
 
   @@unique([skuId, supplierId, label])
@@ -316,6 +325,9 @@ model Order {
   procurement        Procurement?
   paymentEvents      PaymentEvent[]
   paymentExceptions  PaymentException[]
+  delivery           Delivery?
+  recipient          DeliveryRecipient?
+  refunds            Refund[]
 
   @@unique([buyerId, requestId])
   @@index([buyerId, createdAt, id])
@@ -389,6 +401,9 @@ model Procurement {
   status          ProcurementStatus @default(PENDING)
   actualCostCents Int?
   holdReason      ProcurementHoldReason?
+  purchasedAt     DateTime?
+  attempts        ProcurementAttempt[]
+  spends          ProcurementSpend[]
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
@@ -399,6 +414,7 @@ model Procurement {
 enum ProcurementHoldReason {
   OFFER_UNAVAILABLE
   COST_INCREASED
+  SPEND_EXCEPTION
 }
 
 enum PaymentEventState {
@@ -485,4 +501,161 @@ model PaymentException {
 
   @@index([orderId, resolvedAt])
   @@index([resolvedAt, createdAt])
+}
+
+enum ProcurementAttemptStatus {
+  STARTED
+  UNKNOWN
+  FAILED
+  PURCHASED
+  SPEND_EXCEPTION
+}
+
+model ProcurementAttempt {
+  id                String @id @default(cuid())
+  procurementId     String
+  procurement       Procurement @relation(fields: [procurementId], references: [id], onDelete: Restrict)
+  requestId         String @db.Uuid
+  supplierOfferId   String
+  supplierOffer     SupplierOffer @relation(fields: [supplierOfferId], references: [id], onDelete: Restrict)
+  supplierId        String
+  supplier          Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  supplierName      String
+  offerLabel        String
+  plannedCostCents  Int
+  selfFulfilled     Boolean
+  simulated         Boolean
+  operatorId        String
+  operator          User @relation("ProcurementOperator", fields: [operatorId], references: [id], onDelete: Restrict)
+  reviewerId        String?
+  reviewer          User? @relation("ProcurementReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  status            ProcurementAttemptStatus @default(STARTED)
+  actualCostCents   Int?
+  externalOrderRef  String?
+  evidenceRef       String?
+  reason            String?
+  eta               DateTime?
+  endedAt           DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  spends            ProcurementSpend[]
+
+  @@unique([procurementId, requestId])
+  @@unique([supplierId, externalOrderRef, simulated])
+  @@index([procurementId, createdAt])
+  @@index([supplierOfferId])
+}
+
+enum DeliveryStatus {
+  PENDING
+  DELIVERED
+  ACCEPTED
+}
+
+enum DeliveryEventKind {
+  HANDOVER
+  MILESTONE
+  SHIPPED
+  SIGNED
+  SUPPLEMENT
+}
+
+enum DeliverySecretKind {
+  ACTIVATION_CODE
+  DIGITAL_MATERIAL
+}
+
+model Delivery {
+  id          String @id @default(cuid())
+  orderId     String @unique
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  kind        DeliveryKind
+  status      DeliveryStatus @default(PENDING)
+  simulated   Boolean
+  deliveredAt DateTime?
+  acceptedAt  DateTime?
+  acceptedVersionId String? @unique
+  acceptedVersion DeliveryVersion? @relation("AcceptedDeliveryVersion", fields: [acceptedVersionId], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  versions    DeliveryVersion[]
+}
+
+model DeliveryVersion {
+  id           String @id @default(cuid())
+  deliveryId   String
+  delivery     Delivery @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+  acceptedBy   Delivery? @relation("AcceptedDeliveryVersion")
+  requestId    String @db.Uuid
+  version      Int
+  event        DeliveryEventKind
+  actorId      String
+  actor        User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  summary      String
+  instructions String?
+  expiresAt    DateTime?
+  carrier      String?
+  trackingRef  String?
+  evidenceRef  String?
+  secretKind   DeliverySecretKind?
+  sealed       String?
+  occurredAt   DateTime
+  createdAt    DateTime @default(now())
+
+  @@unique([deliveryId, version])
+  @@unique([deliveryId, requestId])
+}
+
+model DeliveryRecipient {
+  orderId   String @id
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  sealed    String
+  confirmedAt DateTime @default(now())
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+// 05A persists the customer's request and freeze only. Refund execution is a separate stage.
+model Refund {
+  id          String @id @default(cuid())
+  orderId     String
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  requesterId String
+  requester   User @relation(fields: [requesterId], references: [id], onDelete: Restrict)
+  status      RefundStatus @default(REQUESTED)
+  reason      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orderId, status])
+}
+
+model ProcurementSpend {
+  id               String @id @default(cuid())
+  procurementId    String
+  procurement      Procurement @relation(fields: [procurementId], references: [id], onDelete: Restrict)
+  attemptId        String
+  attempt          ProcurementAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  supplierId       String
+  supplier         Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  actorId          String
+  actor            User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  amountCents      Int
+  externalOrderRef String
+  evidenceRef      String
+  simulated        Boolean
+  exception        Boolean @default(false)
+  createdAt        DateTime @default(now())
+
+  @@unique([supplierId, externalOrderRef, simulated])
+  @@index([procurementId, exception, createdAt])
+  @@index([attemptId])
 }

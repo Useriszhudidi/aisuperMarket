@@ -61,6 +61,7 @@ const fields: Record<Resource, readonly Field[]> = {
     { name: "validFrom", label: "有效期起始", optional: true, placeholder: "2026-12-04T09:00:00+08:00" },
     { name: "validUntil", label: "有效期截止", optional: true, placeholder: "2026-12-31T18:00:00+08:00" },
     { name: "leadTime", label: "供货时效", max: 200 },
+    { name: "selfFulfilled", label: "合法自有履约", kind: "checkbox", help: "仅管理员可变更。验收凭证需引用已核验的自有授权或履约记录。" },
   ],
   users: [name, { name: "email", label: "账号邮箱", kind: "email", locked: true, max: 254 },
     { ...state, choices: options(accountStatuses, statusLabels), default: "ACTIVE" },

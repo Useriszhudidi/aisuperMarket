@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { db } from "@/lib/db";
@@ -6,6 +6,7 @@ import { bootstrapAdmin, createManagedUser } from "@/lib/auth/accounts";
 import { readPublicCatalog } from "@/server/catalog/public";
 import { writeAdmin } from "@/server/admin/write";
 
+import { updateProcurement } from "@/server/fulfillment/procurement";
 import { verifyMerchantStatement } from "@/server/payments/settlement";
 import type { ManualInput } from "@/server/payments/validation";
 import { paymentFixture } from "./payment-fixture";
@@ -157,5 +158,28 @@ describe("stage 03 PostgreSQL production boundaries", () => {
     expect(await db.paymentReceipt.count({ where: { firstEvent: { orderId: order.id } } })).toBe(1);
     expect(await db.procurement.count({ where: { orderId: order.id } })).toBe(1);
     expect(await db.auditLog.count({ where: { entity: "payments", entityId: event.id } })).toBe(1);
+  });
+
+  it("preserves formal actual spend when costs rise after claim without merging simulated amounts", async () => {
+    const { order, offer, tag } = await paymentFixture();
+    await verifyMerchantStatement(finance, {
+      orderId: order.id, orderNumber: order.number, merchantRef: "test-merchant", externalRef: `${tag}-formal`,
+      state: "SUCCEEDED", amountCents: order.totalCents, currencyCode: "CNY", receivedAt: new Date().toISOString(),
+      evidenceType: "BANK_STATEMENT", evidenceRef: "TEST-FORMAL-RECEIPT", attested: true,
+    });
+    const started = await updateProcurement(ops, order.id, { action: "claim", offerId: offer.id, requestId: randomUUID() });
+    expect(started).toMatchObject({ status: "PROCESSING" });
+    await db.supplierOffer.update({ where: { id: offer.id }, data: { costCents: 4900 } });
+    const confirmed = await updateProcurement(ops, order.id, {
+      action: "confirm", attemptId: started.attemptId!, actualCostCents: 4900, externalOrderRef: `${tag}-supplier`,
+      evidenceRef: "TEST-OUTGOING-RECEIPT", eta: new Date().toISOString(), attested: true,
+    });
+    expect(confirmed).toMatchObject({ status: "ON_HOLD" });
+    expect(await db.procurement.findUnique({ where: { orderId: order.id } })).toMatchObject({
+      actualCostCents: 4900, holdReason: "SPEND_EXCEPTION",
+    });
+    expect(await db.procurementAttempt.findUnique({ where: { id: started.attemptId } })).toMatchObject({
+      plannedCostCents: 4000, actualCostCents: 4900, simulated: false,
+    });
   });
 });

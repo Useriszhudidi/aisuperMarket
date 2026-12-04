@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogLoading, PreviewNote, TextLink } from "@/components/market/ui";
+import { OrderFulfillment } from "@/components/fulfillment/order";
 import { CancelOrderButton } from "@/components/orders/actions";
 import { OrderStatusLabel, OrderTerms, orderDate, orderMoney } from "@/components/orders/details";
 import { requireViewer } from "@/lib/auth/viewer";
@@ -23,7 +24,10 @@ async function OrderContent({ params }: { params: Promise<{ id: string }> }) {
     <TextLink href="/account/orders">返回我的订单</TextLink>
     <header className="page-heading"><h1>订单详情</h1><p>{order.number}</p></header>
     <div className="form-layout">
-      <section className="form-panel"><h2>下单时确认的条款</h2><OrderTerms item={order.item} /></section>
+      <div className="fulfillment-stack">
+        <OrderFulfillment buyerId={viewer.id} id={order.id} />
+        <section className="form-panel"><h2>下单时确认的条款</h2><OrderTerms item={order.item} /></section>
+      </div>
       <aside className="form-aside">
         <h2>订单状态</h2><OrderStatusLabel state={order.state} />
         {order.simulated && <PreviewNote>开发模拟 · 无实际收款。</PreviewNote>}

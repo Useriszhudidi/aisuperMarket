@@ -46,3 +46,11 @@
 
 .payment-review { margin-block: var(--space-4); }
 .payment-review + .admin-toolbar { margin-top: var(--space-4); }
+
+.fulfillment-stack { display: grid; gap: 16px; min-width: 0; margin-block: 16px; }
+.fulfillment-form { margin-top: 16px; }
+.fulfillment-timeline { list-style: none; display: grid; gap: 14px; padding: 0 0 0 14px; border-inline-start: 2px solid var(--line); }
+.fulfillment-timeline li, .fulfillment-sensitive { min-width: 0; overflow-wrap: anywhere; }
+.fulfillment-timeline p { margin: 4px 0; }
+.fulfillment-sensitive { white-space: pre-wrap; }
+.fulfillment-stack summary { cursor: pointer; min-height: 28px; }
