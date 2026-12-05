@@ -36,10 +36,16 @@ export type PaymentCreation = { kind: "SIGNED_NOTIFICATION"; rawBody: string; si
   | { kind: "UNKNOWN" };
 export type PaymentQuery = { status: "PENDING" | PaymentEventState; outcome?: PaymentEventOutcome };
 
-export interface PaymentProvider {
-  create(intent: PaymentIntent): Promise<PaymentCreation>;
-  query(externalRef: string): Promise<PaymentQuery>;
-  verifyNotification(rawBody: string, signature: string | null): Promise<PaymentStatusObservation>;
+export interface PaymentProvider<
+  Intent = PaymentIntent,
+  Creation = PaymentCreation,
+  Query = PaymentQuery,
+  Signature = string | null,
+  Observation = PaymentStatusObservation,
+> {
+  create(intent: Intent): Promise<Creation>;
+  query(externalRef: string): Promise<Query>;
+  verifyNotification(rawBody: string, signature: Signature): Promise<Observation>;
   refund(intent: RefundIntent): Promise<RefundResult>;
   queryRefund(requestKey: string): Promise<RefundResult>;
 }

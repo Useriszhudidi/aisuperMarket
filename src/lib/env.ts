@@ -5,7 +5,7 @@ const schema = z.object({
   DATABASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   AI_ENABLED: z.enum(["true", "false"]).default("false"),
   AI_PROVIDER: z.string().optional(),
-  PAYMENT_PROVIDER: z.enum(["disabled", "mock", "manual"]).default("disabled"),
+  PAYMENT_PROVIDER: z.enum(["disabled", "mock", "manual", "wechat"]).default("disabled"),
   MANUAL_PAYMENT_APPROVAL_REF: z.string().trim().max(100).optional(),
   MANUAL_PAYMENT_ENTITY: z.string().trim().max(120).optional(),
   MANUAL_PAYMENT_MERCHANT: z.string().trim().regex(/^[A-Za-z0-9_-]{2,100}$/).optional(),

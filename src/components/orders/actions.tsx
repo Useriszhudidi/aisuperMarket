@@ -6,7 +6,7 @@ import { MarketDialog } from "@/components/market/dialog";
 import { useHydrated } from "@/components/market/hydration";
 
 async function responseData(response: Response) {
-  return await response.json() as { id?: string; error?: string };
+  return await response.json() as { id?: string; error?: string; pending?: boolean };
 }
 
 export function CheckoutForm({ skuId, confirmation, requestId }: { skuId: string; confirmation: string; requestId: string }) {
@@ -84,6 +84,9 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
           const data = await responseData(response);
           if (response.ok && data.id) {
             router.refresh();
+            if (!data.pending) return;
+            setError("正在核验微信支付与关单结果，请查看付款结果。");
+            setBusy(false);
             return;
           }
           setError(data.error ?? "取消未完成，请重试。");

@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { HttpError } from "@/lib/http";
-import { cancelReason } from "@/lib/orders/state";
 import type { CheckoutInput } from "@/lib/orders/validation";
 import { lockOrder } from "./lock";
+import { cancelLockedOrder } from "./cancel";
+import { reconcileWeChatOrder } from "@/server/payments/wechat/lifecycle";
 import { assertActiveBuyer, assertCheckoutOpen, confirmationFor, confirmationMatches, loadCheckoutCandidate, type CheckoutCandidate } from "./checkout";
 
 async function transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>, retryDuplicate = false, isolationLevel: Prisma.TransactionIsolationLevel = "Serializable") {
@@ -69,27 +70,32 @@ export async function createOrderFromSnapshot(tx: Prisma.TransactionClient, buye
 }
 
 export async function cancelOrder(buyerId: string, id: string) {
-  return transaction(async (tx) => {
+  const pending = await transaction(async (tx) => {
     if (!await lockOrder(tx, id, buyerId)) throw new HttpError(404, "订单不存在。");
     await assertActiveBuyer(tx, buyerId);
-    const order = await tx.order.findUniqueOrThrow({
-      where: { id }, select: {
-        status: true, expiresAt: true, payments: { select: { status: true } },
-        paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
-      },
-    });
-    if (order.status === "CANCELLED") return { id };
-    const now = new Date();
-    const reason = cancelReason(order, now);
-    if (!reason) throw new HttpError(409, "订单有待核验款项、支付异常或已完成状态，无法直接取消。");
-
-    await tx.order.update({
-      where: { id, status: "OPEN" }, data: { status: "CANCELLED", cancelledAt: now, cancelReason: reason },
-      select: { id: true },
-    });
-    await tx.auditLog.create({ data: {
-      actorId: buyerId, entity: "orders", entityId: id, action: "CANCEL", change: { status: "CANCELLED", reason },
+    const intent = await tx.weChatPaymentIntent.findUnique({ where: { orderId: id }, select: {
+      status: true, cancelRequestedAt: true, order: { select: { status: true } },
     } });
-    return { id };
+    const now = new Date();
+    if (intent && intent.order.status === "OPEN" && !["CAPTURED", "CLOSED"].includes(intent.status)) {
+      if (!intent.cancelRequestedAt) {
+        await tx.weChatPaymentIntent.update({ where: { orderId: id }, data: {
+          cancelRequestedAt: now, nextAttemptAt: now, codeUrl: null,
+        } });
+        await tx.auditLog.create({ data: {
+          actorId: buyerId, entity: "orders", entityId: id, action: "REQUEST_WECHAT_CLOSE", change: { channel: "wechat" },
+        } });
+      }
+      return true;
+    }
+    if (!await cancelLockedOrder(tx, id, buyerId, now)) {
+      throw new HttpError(409, "订单有待核验款项、支付异常或已完成状态，无法直接取消。");
+    }
+    return false;
   }, false, "ReadCommitted");
+  if (!pending) return { id };
+
+  await reconcileWeChatOrder(id, { kind: "check", buyerId });
+  const order = await db.order.findUniqueOrThrow({ where: { id }, select: { status: true } });
+  return order.status === "CANCELLED" ? { id } : { id, pending: true };
 }

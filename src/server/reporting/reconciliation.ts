@@ -27,6 +27,10 @@ function issues(range: ReportOptions) {
       WHERE ${window(Prisma.sql`x."createdAt"`)} AND (e.provider = 'mock') = ${range.demo}
         AND (${range.demo} OR NOT COALESCE(o.demo,false))
       UNION ALL
+      SELECT w."orderId", 'STATUS_UNKNOWN', o.number, w."lastAttemptAt", '待核查', '/admin/payments?view=attempts&q=' || w."outTradeNo"
+      FROM "WeChatPaymentIntent" w JOIN "ReportOrder" o ON o.id = w."orderId"
+      WHERE w.status = 'REVIEW' AND ${window(Prisma.sql`w."lastAttemptAt"`)} AND NOT ${range.demo} AND NOT o.demo
+      UNION ALL
       SELECT a.id, 'REFUND_UNKNOWN', o.number, a."updatedAt", '待核查', '/admin/refunds/' || r.id
       FROM "RefundAttempt" a JOIN "Refund" r ON r.id = a."refundId" JOIN "ReportOrder" o ON o.id = r."orderId"
       WHERE a.status = 'UNKNOWN' AND ${window(Prisma.sql`a."updatedAt"`)} AND a.provider IN ('manual','mock')

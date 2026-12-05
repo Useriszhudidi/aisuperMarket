@@ -19,6 +19,7 @@ const common = {
   procurement: { select: { status: true, spends: { where: { exception: true }, take: 1, select: { id: true } }, attempts: { where: { status: "UNKNOWN" }, take: 1, select: { status: true } } } },
   delivery: { select: { status: true } },
   paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
+  weChatIntent: { select: { status: true, cancelRequestedAt: true } },
   payments: { where: { status: { in: ["PENDING", "SUCCEEDED"] } }, select: { status: true, provider: true } },
 } satisfies Prisma.OrderSelect;
 
@@ -32,7 +33,7 @@ const staffOrder = {
 } satisfies Prisma.OrderSelect;
 
 type OrderRow = Prisma.OrderGetPayload<{ select: typeof publicOrder }>;
-type SummaryRow = Pick<OrderRow, "id" | "number" | "currency" | "totalCents" | "status" | "createdAt" | "expiresAt" | "payments" | "paymentExceptions" | "procurement" | "delivery" | "refunds"> &
+type SummaryRow = Pick<OrderRow, "id" | "number" | "currency" | "totalCents" | "status" | "createdAt" | "expiresAt" | "payments" | "paymentExceptions" | "weChatIntent" | "procurement" | "delivery" | "refunds"> &
   { item: { productName: string; skuName: string } | null; buyer?: { name: string } };
 type Scope = { buyerId: string } | { staff: true };
 type Query = Record<string, string | string[] | undefined>;
@@ -73,10 +74,13 @@ function stateFilter(state: OrderState | "", now: Date): Prisma.OrderWhereInput 
   }
 }
 
-function present<T extends SummaryRow>({ status, payments, paymentExceptions, procurement, delivery, refunds, ...fields }: T, now: Date) {
+function present<T extends SummaryRow>({ status, payments, paymentExceptions, weChatIntent, procurement, delivery, refunds, ...fields }: T, now: Date) {
   const source = { status, payments, paymentExceptions, procurement, delivery, refunds, expiresAt: fields.expiresAt };
-  return { ...fields, state: orderState(source, now),
-    simulated: payments.some(({ provider }) => provider === "mock"), canCancel: cancelReason(source, now) !== null };
+  const state = orderState(source, now);
+  return { ...fields, state, weChatClosing: Boolean(weChatIntent?.cancelRequestedAt && state === "PAYMENT_PENDING"),
+    simulated: payments.some(({ provider }) => provider === "mock"),
+    canCancel: cancelReason(source, now) !== null ||
+      (state === "PAYMENT_PENDING" && weChatIntent && !weChatIntent.cancelRequestedAt) };
 }
 
 export async function listOrders(scope: Scope, query: Query, now = new Date()) {
@@ -102,7 +106,7 @@ export async function listOrders(scope: Scope, query: Query, now = new Date()) {
     const args = { where, orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }], skip: (page - 1) * pageSize, take: pageSize };
     const select = {
       id: true, number: true, totalCents: true, currency: true, status: true, createdAt: true, expiresAt: true,
-      payments: common.payments, paymentExceptions: common.paymentExceptions, procurement: common.procurement, delivery: common.delivery, refunds: common.refunds, item: { select: { productName: true, skuName: true } },
+      payments: common.payments, weChatIntent: common.weChatIntent, paymentExceptions: common.paymentExceptions, procurement: common.procurement, delivery: common.delivery, refunds: common.refunds, item: { select: { productName: true, skuName: true } },
     } satisfies Prisma.OrderSelect;
     const rows: SummaryRow[] = staff
       ? await tx.order.findMany({ ...args, select: { ...select, buyer: staffOrder.buyer } })

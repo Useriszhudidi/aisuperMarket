@@ -349,6 +349,7 @@ model Order {
   updatedAt          DateTime           @updatedAt
   item               OrderItem?
   payments           Payment[]
+  weChatIntent       WeChatPaymentIntent?
   procurement        Procurement?
   paymentEvents      PaymentEvent[]
   paymentExceptions  PaymentException[]
@@ -414,10 +415,43 @@ model Payment {
   updatedAt     DateTime      @updatedAt
   procurements  Procurement[]
   receipt       PaymentReceipt?
+  weChatIntent  WeChatPaymentIntent?
 
   @@unique([provider, externalRef])
   @@unique([id, orderId, status])
   @@index([orderId, status])
+}
+
+enum WeChatIntentStatus {
+  PENDING
+  READY
+  REVIEW
+  CAPTURED
+  CLOSED
+}
+
+model WeChatPaymentIntent {
+  orderId           String             @id
+  order             Order              @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paymentId         String             @unique
+  payment           Payment            @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  outTradeNo        String             @unique
+  merchantId        String
+  appId             String
+  channelExpiresAt  DateTime
+  status            WeChatIntentStatus @default(PENDING)
+  codeUrl           String?
+  createAttempts    Int                @default(0)
+  failures          Int                @default(0)
+  leaseToken        String?
+  leaseUntil        DateTime?
+  nextAttemptAt     DateTime?
+  lastAttemptAt     DateTime?
+  cancelRequestedAt DateTime?
+  closeRequestedAt  DateTime?
+  createdAt         DateTime           @default(now())
+
+  @@index([nextAttemptAt, leaseUntil])
 }
 
 model Procurement {

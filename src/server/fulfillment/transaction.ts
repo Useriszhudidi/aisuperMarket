@@ -43,9 +43,9 @@ export async function withFulfillmentOrder<T>(actorId: string, orderId: string, 
 export function trustedPayment(order: FulfillmentOrder) {
   const payment = order.payments.find(({ receipt, ...row }) =>
     row.id === order.procurement?.paymentId && row.verifiedAt && row.receivedCents === order.totalCents &&
-    row.currency === order.currency && receipt?.amountCents === order.totalCents &&
+    row.currency === order.currency && receipt?.provider === row.provider && receipt.amountCents === order.totalCents &&
     receipt.currencyCode === order.currency && receipt.firstEvent.orderId === order.id && receipt.firstEvent.outcome === "VERIFIED" &&
-    (row.provider === "manual" || (row.provider === "mock" && mockPaymentEnabled)),
+    (row.provider === "manual" || row.provider === "wechat" || (row.provider === "mock" && mockPaymentEnabled)),
   );
   if (!payment) throw new HttpError(409, "订单未完成可信入账核验。");
   return { ...payment, simulated: payment.provider === "mock" };

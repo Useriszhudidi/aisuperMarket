@@ -1,12 +1,16 @@
+import { toDataURL } from "qrcode";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogLoading, PreviewNote, TextLink } from "@/components/market/ui";
-import { OrderStatusLabel, orderMoney } from "@/components/orders/details";
+import { OrderStatusLabel, orderDate, orderMoney } from "@/components/orders/details";
 import { requireViewer } from "@/lib/auth/viewer";
 import { orderReference } from "@/lib/orders/validation";
 import { findOwnedOrder } from "@/server/orders/read";
 import { manualChannel, manualChannelLabels, mockPaymentEnabled } from "@/server/payments/config";
+import { weChatCheckoutOpen } from "@/server/payments/wechat/config";
+import { readWeChatCheckout } from "@/server/payments/wechat/lifecycle";
+import { WeChatActions } from "@/components/payments/wechat";
 import { MockPayButton } from "@/components/payments/actions";
 
 export const metadata: Metadata = { title: "付款结果", robots: { index: false } };
@@ -34,15 +38,22 @@ async function PaymentResult({ params }: { params: Promise<{ id: string }> }) {
   const order = await findOwnedOrder(viewer.id, input.data);
   if (!order?.item) notFound();
 
+  const native = await readWeChatCheckout(order.id, viewer.id);
+  const waiting = order.state === "AWAITING_PAYMENT" || order.state === "PAYMENT_PENDING";
+  const qr = order.state === "PAYMENT_PENDING" && native?.codeUrl
+    ? await toDataURL(native.codeUrl, { width: 240, margin: 4, errorCorrectionLevel: "M" }) : null;
+
   return <div className="wrap page-space">
     <TextLink href={`/account/orders/${order.id}`}>返回订单详情</TextLink>
-    <header className="page-heading"><h1>付款结果</h1><p>{order.number}</p></header>
+    <header className="page-heading"><h1>付款结果</h1><p>{order.item.productName} · {order.item.skuName}</p></header>
     <section className="form-panel auth-panel">
       <h2>核验状态</h2>
-      <OrderStatusLabel state={order.state} />
+      <OrderStatusLabel state={qr ? "AWAITING_PAYMENT" : order.state} />
       {order.simulated && <PreviewNote>开发模拟 · 无实际收款。</PreviewNote>}
-      <p className="admin-count">{descriptions[order.state]}</p>
-      <dl className="summary-list"><div><dt>订单总额</dt><dd>{orderMoney(order.totalCents)} CNY</dd></div>
+      <p className="admin-count">{qr ? "请用微信扫一扫完成付款。" : native?.cancelling && waiting ? "正在核验微信关单结果，请勿付款。" : descriptions[order.state]}</p>
+      <dl className="summary-list payment-summary"><div><dt>订单总额</dt><dd>{orderMoney(order.totalCents)} CNY</dd></div>
+        <div><dt>订单号</dt><dd className="break-all">{order.number}</dd></div>
+        <div><dt>付款截止时间</dt><dd>{orderDate(native?.expiresAt ?? order.expiresAt)}</dd></div>
         {manualChannel && order.state === "AWAITING_PAYMENT" && <>
           <div><dt>收款主体</dt><dd>{manualChannel.entity}</dd></div>
           <div><dt>正式渠道</dt><dd>{manualChannelLabels[manualChannel.channel]}</dd></div>
@@ -52,7 +63,13 @@ async function PaymentResult({ params }: { params: Promise<{ id: string }> }) {
       </dl>
       {mockPaymentEnabled && (order.state === "AWAITING_PAYMENT" || order.state === "PAYMENT_PENDING") &&
         <MockPayButton id={order.id} checking={order.state === "PAYMENT_PENDING"} />}
-      {order.state === "AWAITING_PAYMENT" && !manualChannel && !mockPaymentEnabled &&
+      {native?.status === "CLOSED" && <PreviewNote>微信支付订单已关闭。</PreviewNote>}
+      {waiting && (native?.status === "REVIEW" || native?.status === "PENDING") && !native.cancelling &&
+        <PreviewNote>微信支付结果待核验，请勿重复付款。</PreviewNote>}
+      {waiting && (native ? native.status !== "CLOSED" && native.status !== "CAPTURED" : weChatCheckoutOpen) &&
+        <WeChatActions id={order.id} qr={qr} expiresAt={+(native?.expiresAt ?? order.expiresAt)}
+          canStart={weChatCheckoutOpen && !native && order.state === "AWAITING_PAYMENT"} />}
+      {order.state === "AWAITING_PAYMENT" && !manualChannel && !mockPaymentEnabled && !weChatCheckoutOpen &&
         <PreviewNote>正式支付尚未开放。</PreviewNote>}
     </section>
   </div>;
