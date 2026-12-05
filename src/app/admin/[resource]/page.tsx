@@ -15,7 +15,7 @@ const date = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateS
 async function ResourceContent(props: Props) {
   const [{ resource }, query] = await Promise.all([props.params, props.searchParams]);
   if (!isResource(resource)) notFound();
-  const viewer = await requireStaff(resource === "users" ? canManageUsers : canManageCatalog);
+  await requireStaff(resource === "users" ? canManageUsers : canManageCatalog);
   const list = await listAdmin(resource, query);
   const base = `/admin/${resource}`;
   const link = (target: number) => {
@@ -27,7 +27,7 @@ async function ResourceContent(props: Props) {
   const contextKey = resource === "skus" ? "productId" : resource === "offers" ? "skuId" : "";
   const contextId = contextKey && typeof query[contextKey] === "string" ? query[contextKey] : null;
 
-  return <AdminShell role={viewer.role} current={resource} title={titles[resource]}>
+  return <AdminShell title={titles[resource]}>
     <div className="admin-toolbar">
       <Search id="admin-search" action={base} defaultValue={list.q} placeholder="按名称或标识搜索"
         extra={<>

@@ -19,7 +19,7 @@ async function Detail({ params }: Props) {
   if (!ticket) notFound();
   const writable = canOperateFulfillment(viewer.role);
   const canHandle = writable && (ticket.assignedId === viewer.id || (Boolean(ticket.assignedId) && viewer.role === "ADMIN"));
-  return <AdminShell role={viewer.role} current="support" title="售后工单">
+  return <AdminShell title="售后工单">
     <TextLink href="/admin/support">返回售后管理</TextLink>
     <TicketContent ticket={ticket} staff writable={writable} canHandle={canHandle} />
   </AdminShell>;

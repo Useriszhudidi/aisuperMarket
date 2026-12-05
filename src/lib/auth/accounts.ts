@@ -11,7 +11,7 @@ export const password = z.string().min(12).max(128);
 export const initialPassword = password.min(16);
 
 export function createManagedUser(tx: Prisma.TransactionClient, input: {
-  name: string; email: string; passwordHash: string; role: Role; status: UserStatus;
+  name: string; email: string; passwordHash: string; role: Role; status: UserStatus; isDemo?: boolean;
 }) {
   const { passwordHash, ...data } = input;
   const id = randomUUID();

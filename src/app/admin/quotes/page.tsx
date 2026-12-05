@@ -8,9 +8,9 @@ import { canOperateDemand } from "@/server/demands/write";
 
 type Props = { searchParams: Promise<DemandQuery> };
 async function Content({ searchParams }: Props) {
-  const viewer = await requireStaff(canOperateDemand);
+  await requireStaff(canOperateDemand);
   const result = await listQuotes(await searchParams);
-  return <AdminShell role={viewer.role} current="quotes" title="报价管理"><QuoteList result={result} /></AdminShell>;
+  return <AdminShell title="报价管理"><QuoteList result={result} /></AdminShell>;
 }
 export default function Page(props: Props) {
   return <Suspense fallback={<CatalogLoading />}><Content {...props} /></Suspense>;

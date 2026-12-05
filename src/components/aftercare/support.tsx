@@ -1,3 +1,4 @@
+import { WorkInputs, WorkNotice } from "@/components/admin/work-filter";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Pagination } from "@/components/market/pagination";
@@ -9,13 +10,14 @@ import { TicketActionForm, TicketReplyForm, WithdrawRefundForm } from "./forms";
 
 export function TicketList({ result, staff }: { result: Awaited<ReturnType<typeof listSupport>>; staff: boolean }) {
   const path = staff ? "/admin/support" : "/account/support";
-  const href = (page: number) => `${path}?${new URLSearchParams({ page: String(page), q: result.q, status: result.status ?? "" })}`;
+  const href = (page: number) => `${path}?${new URLSearchParams({ ...result.filters, page: String(page), q: result.q, status: result.status ?? "" })}`;
   return <div className="fulfillment-stack">
+    <WorkNotice filters={result.filters} path={path} />
     <div className="admin-toolbar"><Search id="ticket-search" action={path} defaultValue={result.q} placeholder="搜索工单标题或订单号"
-      extra={<select name="status" aria-label="工单状态" className="admin-status-filter" defaultValue={result.status ?? ""}>
+      extra={<><WorkInputs filters={result.filters} /><select name="status" aria-label="工单状态" className="admin-status-filter" defaultValue={result.status ?? ""}>
         <option value="">全部状态</option>
         {Object.entries(ticketLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>} /></div>
+      </select></>} /></div>
     <p className="admin-count">共 {result.total} 张工单</p>
     {result.rows.length ? <div className="admin-table-scroll" tabIndex={0} role="region" aria-label="售后工单">
       <table className="admin-table"><thead><tr><th scope="col">工单与订单</th><th scope="col">类型</th>

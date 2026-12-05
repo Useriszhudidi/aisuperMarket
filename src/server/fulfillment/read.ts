@@ -1,3 +1,5 @@
+import { dataScope, lateDelivery, pendingDelivery, pendingProcurement, procurementReview, scopeOrder, scopeProcurement, unknownProcurement } from "@/server/operations/filters";
+import { retainedWork } from "@/lib/operations";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -9,7 +11,6 @@ type Query = Record<string, string | string[] | undefined>;
 const limit = 15;
 const queryText = (query: Query) => typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
 const scope = env.NODE_ENV === "production" ? { provider: { not: "mock" } } : {};
-const activeUnknown = { status: "PROCESSING", attempts: { some: { status: "UNKNOWN" } } } as const;
 const expenseReview = { spends: { some: { exception: true } } } as const;
 const paid = { status: "SUCCEEDED", ...scope } as const;
 const orderSummary = {
@@ -29,9 +30,10 @@ export async function listProcurement(query: Query) {
   const search = { contains: q, mode: "insensitive" as const };
   const where: Prisma.ProcurementWhereInput = {
     payment: scope,
-    AND: [
-      status === "ON_HOLD" ? { OR: [{ status }, activeUnknown, expenseReview] }
-        : status === "PROCESSING" ? { status, NOT: [activeUnknown, expenseReview] }
+    AND: [scopeProcurement(dataScope(query)), query.work === "unknownProcurement" ? unknownProcurement :
+      query.work === "procurementReview" ? procurementReview : query.work === "pendingProcurement" ? pendingProcurement : {},
+      status === "ON_HOLD" ? { OR: [{ status }, unknownProcurement, expenseReview] }
+        : status === "PROCESSING" ? { status, NOT: [unknownProcurement, expenseReview] }
         : status ? { status, NOT: expenseReview } : {},
       q ? { OR: [{ order: { number: search } }, { order: { item: { productName: search } } }] } : {},
     ],
@@ -47,11 +49,11 @@ export async function listProcurement(query: Query) {
       attempts: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, operator: { select: { name: true } } } },
     },
   });
-  return { ...page, q, status, rows };
+  return { ...page, q, status, rows, filters: retainedWork(query) };
 }
 
 export async function procurementDetail(id: string) {
-  const row = await db.procurement.findFirst({ where: { id, payment: scope }, select: {
+  const row = await db.procurement.findFirst({ where: { id, payment: scope, ...scopeProcurement(dataScope({})) }, select: {
     id: true, supplierOfferId: true, status: true, actualCostCents: true, holdReason: true, purchasedAt: true, createdAt: true,
     order: { select: { ...orderSummary, recipient: { select: { confirmedAt: true } },
       refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } } } },
@@ -83,26 +85,28 @@ const clientVersion = {
   carrier: true, trackingRef: true, secretKind: true, occurredAt: true,
 } satisfies Prisma.DeliveryVersionSelect;
 
-export async function listDeliveries(query: Query) {
+export async function listDeliveries(query: Query, now = new Date()) {
   const q = queryText(query);
   const status = ["PENDING", "DELIVERED", "ACCEPTED"].find((value) => value === query.status) as "PENDING" | "DELIVERED" | "ACCEPTED" | undefined;
   const find = { contains: q, mode: "insensitive" as const };
   const where: Prisma.OrderWhereInput = {
     procurement: { status: "PURCHASED" }, payments: { some: paid },
-    AND: [
+    AND: [scopeOrder(dataScope(query)), query.work === "lateDelivery" ? lateDelivery(now) : query.work === "pendingDelivery" ? pendingDelivery : {},
       status === "PENDING" ? { OR: [{ delivery: null }, { delivery: { status } }] } : status ? { delivery: { status } } : {},
       q ? { OR: [{ number: find }, { item: { productName: find } }] } : {},
     ],
   };
   const page = paging(query, await db.order.count({ where }));
   const rows = await db.order.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: page.skip, take: limit,
-    select: { ...orderSummary, procurement: { select: { purchasedAt: true } }, payments: { where: paid, select: { provider: true } },
+    select: { ...orderSummary, procurement: { select: { purchasedAt: true,
+      attempts: { where: { status: "PURCHASED", eta: { not: null } }, orderBy: [{ endedAt: "desc" }, { id: "desc" }], take: 1, select: { eta: true } },
+    } }, payments: { where: paid, select: { provider: true } },
       delivery: { select: { status: true, deliveredAt: true, acceptedAt: true } } } });
-  return { ...page, q, status, rows };
+  return { ...page, q, status, rows, filters: retainedWork(query) };
 }
 
 export function deliveryDetail(orderId: string) {
-  return db.order.findFirst({ where: { id: orderId, payments: { some: paid }, procurement: { status: "PURCHASED" } },
+  return db.order.findFirst({ where: { id: orderId, ...scopeOrder(dataScope({})), payments: { some: paid }, procurement: { status: "PURCHASED" } },
     select: { ...orderSummary, payments: { where: paid, select: { provider: true } },
       procurement: { select: { spends: { where: { exception: true }, take: 1, select: { id: true } } } },
       refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } },

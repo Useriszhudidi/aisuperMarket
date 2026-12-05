@@ -1,3 +1,4 @@
+import { WorkInputs, WorkNotice } from "@/components/admin/work-filter";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminShell } from "@/components/admin/shell";
@@ -11,19 +12,20 @@ import { listProcurement } from "@/server/fulfillment/read";
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 async function ProcurementAdmin({ searchParams }: Props) {
-  const viewer = await requireStaff();
+  await requireStaff();
   const list = await listProcurement(await searchParams);
-  const href = (page: number) => `/admin/procurement?${new URLSearchParams({ q: list.q, status: list.status ?? "", page: String(page) })}`;
+  const href = (page: number) => `/admin/procurement?${new URLSearchParams({ ...list.filters, q: list.q, status: list.status ?? "", page: String(page) })}`;
 
-  return <AdminShell role={viewer.role} current="procurement" title="采购任务">
+  return <AdminShell title="采购任务">
     <p className="field-hint">仅显示已核验付款的订单。待核查任务暂停执行。</p>
+    <WorkNotice filters={list.filters} path="/admin/procurement" />
     <div className="admin-toolbar">
       <Search id="procurement-search" action="/admin/procurement" defaultValue={list.q} placeholder="搜索订单号或商品"
-        extra={<select className="admin-status-filter" name="status" aria-label="采购状态" defaultValue={list.status}>
+        extra={<><WorkInputs filters={list.filters} /><select className="admin-status-filter" name="status" aria-label="采购状态" defaultValue={list.status}>
           <option value="">全部状态</option>
           {(["PENDING", "ON_HOLD", "PROCESSING", "PURCHASED", "FAILED"] as const).map((status) =>
             <option key={status} value={status}>{procurementStatusLabels[status]}</option>)}
-        </select>} />
+        </select></>} />
     </div>
     <p className="admin-count">共 {list.total} 项任务</p>
     {list.rows.length ? <div className="admin-table-scroll" role="region" aria-label="采购任务" tabIndex={0}>

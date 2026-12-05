@@ -81,7 +81,7 @@ export async function listAdmin(resource: Resource, query: ListQuery) {
         context: `${row.sku.name} · ${statusLabels[row.authorization]}${row.validUntil && row.validUntil <= now ? " · 已过期" : ""}` }));
     }
     case "users": {
-      const where = { status: accountStatuses.find((item) => item === selection), OR: q ? [{ name: filter }, { email: filter }] : undefined };
+      const where = { isDemo: process.env.NODE_ENV === "production" ? false : undefined, status: accountStatuses.find((item) => item === selection), OR: q ? [{ name: filter }, { email: filter }] : undefined };
       return page(db.user.count({ where }), (skip) => db.user.findMany({
         where, skip, ...common, select: { id: true, name: true, email: true, emailVerified: true, status: true, updatedAt: true, role: true },
       }), (row) => ({ ...row, code: row.email, context: `${roleLabels[row.role]} · ${row.emailVerified ? "已验证" : "待验证"}` }));
@@ -97,7 +97,7 @@ export async function editAdmin(resource: Resource, id: string | undefined) {
     case "suppliers": return id ? db.supplier.findUnique({ where: { id } }) : null;
     case "offers": return id ? db.supplierOffer.findUnique({ where: { id } }) : null;
     case "users": return id ? db.user.findUnique({
-      where: { id }, select: { id: true, name: true, email: true, role: true, status: true, updatedAt: true },
+      where: { id, isDemo: process.env.NODE_ENV === "production" ? false : undefined }, select: { id: true, name: true, email: true, role: true, status: true, updatedAt: true },
     }) : null;
   }
 }

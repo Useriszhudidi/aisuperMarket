@@ -77,7 +77,7 @@ test("submits an unmatched demand, accepts a private quote and completes the exi
     await expect(ops.getByRole("combobox", { name: "供货方案", exact: true })).toBeVisible();
     await ops.getByRole("combobox", { name: "供货方案", exact: true }).selectOption(supply.offer.id);
     await ops.getByRole("button", { name: "匹配供货方案" }).click();
-    await expect(ops.getByRole("heading", { name: "创建报价草稿" })).toBeVisible();
+    await ops.locator("summary").filter({ hasText: /^创建报价草稿$/ }).click();
     await ops.getByLabel("报价标题").fill(title);
     await ops.getByLabel("交付范围").fill("交付一份脱敏样本整理流程和操作手册。");
     await ops.getByLabel("销售金额（元）").fill("200");

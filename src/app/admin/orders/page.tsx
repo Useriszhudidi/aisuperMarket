@@ -23,7 +23,7 @@ async function OrderAdmin({ searchParams }: Props) {
     if (!order?.item) notFound();
     const item = order.item;
 
-    return <AdminShell title="订单详情" current="orders" role={viewer.role}>
+    return <AdminShell title="订单详情">
       <TextLink href="/admin/orders">返回订单管理</TextLink>
       <div className="form-layout">
         <section className="form-panel">
@@ -47,7 +47,7 @@ async function OrderAdmin({ searchParams }: Props) {
     </AdminShell>;
   }
 
-  return <AdminShell title="订单管理" current="orders" role={viewer.role}>
+  return <AdminShell title="订单管理">
     <OrderList list={await listOrders({ staff: true }, query)} staff />
   </AdminShell>;
 }

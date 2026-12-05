@@ -11,7 +11,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 async function Content({ searchParams }: Props) {
   const viewer = await requireStaff(canReadSupport);
   const result = await listSupport({ staff: viewer.role }, await searchParams);
-  return <AdminShell role={viewer.role} current="support" title="售后管理"><TicketList result={result} staff /></AdminShell>;
+  return <AdminShell title="售后管理"><TicketList result={result} staff /></AdminShell>;
 }
 
 export default function Page(props: Props) {

@@ -18,7 +18,7 @@ async function Content({ params, searchParams }: Props) {
   const query = await searchParams;
   const offers = demand.assignee && (demand.assignee.id === viewer.id || viewer.role === "ADMIN") &&
     demand.status !== "CONVERTED" && demand.status !== "CLOSED" ? await supplierOptions(query) : [];
-  return <AdminShell role={viewer.role} current="demands" title="需求详情">
+  return <AdminShell title="需求详情">
     <div className="fulfillment-stack"><TextLink href="/admin/demands">返回需求管理</TextLink>
       <StaffDemandView demand={demand} viewer={viewer} offers={offers} offerSearch={typeof query.offer === "string" ? query.offer.slice(0, 100) : ""} />
     </div>

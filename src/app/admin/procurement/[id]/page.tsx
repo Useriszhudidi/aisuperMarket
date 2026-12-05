@@ -36,7 +36,7 @@ async function Task({ params }: Props) {
   const canClaim = writable && ["PENDING", "ON_HOLD", "FAILED"].includes(task.status) && task.holdReason !== "SPEND_EXCEPTION" &&
     !frozen && !expenseReview && (!physical || task.order.recipient) && task.offers.length > 0;
 
-  return <AdminShell role={viewer.role} current="procurement" title="采购详情">
+  return <AdminShell title="采购详情">
     <TextLink href="/admin/procurement">返回采购任务</TextLink>
     <div className="fulfillment-stack">
       <section className="form-panel">

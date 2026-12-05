@@ -1,3 +1,5 @@
+import { dataScope, dueQuote, newDemand, prepareQuote, scopeDemand, scopeQuote, unboundLeads } from "@/server/operations/filters";
+import { retainedWork } from "@/lib/operations";
 import type { Prisma } from "@prisma/client";
 import { pageNumber } from "@/components/market/pagination";
 import { db } from "@/lib/db";
@@ -33,6 +35,8 @@ export async function listDemands(query: DemandQuery, buyerId?: string) {
   const matchingDescription = { description: contains(q) };
   const where: Prisma.GuideDemandWhereInput = {
     buyerId, status, source,
+    AND: buyerId ? [] : [scopeDemand(dataScope(query)), query.work === "newDemand" ? newDemand :
+      query.work === "prepareQuote" ? prepareQuote : query.work === "unboundLeads" ? unboundLeads : {}],
     OR: q ? (buyerId ? [matchingDescription] : [matchingDescription, { buyer: { name: contains(q) } }, { id: q }]) : undefined,
   };
   const total = await db.guideDemand.count({ where });
@@ -42,7 +46,7 @@ export async function listDemands(query: DemandQuery, buyerId?: string) {
     where, take: pageSize, skip: (page - 1) * pageSize, orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     select: { id: true, description: true, status: true, source: true, updatedAt: true },
   });
-  return { q, status, source, rows, page, pages, total };
+  return { q, status, source, rows, page, pages, total, filters: buyerId ? {} : retainedWork(query) };
 }
 
 export function customerDemand(buyerId: string, id: string) {
@@ -54,7 +58,7 @@ export function customerDemand(buyerId: string, id: string) {
 }
 
 export function staffDemand(id: string) {
-  return db.guideDemand.findUnique({ where: { id }, select: {
+  return db.guideDemand.findFirst({ where: { id, ...scopeDemand(dataScope({})) }, select: {
     ...publicDemand, legalRef: true, buyer: { select: { id: true, name: true } },
     assignee: { select: { id: true, name: true } }, matchedOffer: { select: offerFields },
     events: { select: { ...timeline, internal: true, actor: { select: { name: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
@@ -81,13 +85,12 @@ export async function ownedQuote(buyerId: string, id: string) {
   return { ...row, status, confirmation: status === "SENT" ? quoteConfirmation(buyerId, row) : null };
 }
 
-export async function listQuotes(query: DemandQuery) {
+export async function listQuotes(query: DemandQuery, now = new Date()) {
   const q = stringParam(query.q).slice(0, 100);
   const status = Object.keys(quoteStatuses).find((key) => key === stringParam(query.status)) as keyof typeof quoteStatuses | undefined;
-  const now = new Date();
   const byStatus: Prisma.QuoteVersionWhereInput = status === "EXPIRED" ? { OR: [{ status }, { status: "SENT", expiresAt: { lte: now } }] }
     : status === "SENT" ? { status, expiresAt: { gt: now } } : { status };
-  const where: Prisma.QuoteVersionWhereInput = { AND: [byStatus, { OR: q ? [
+  const where: Prisma.QuoteVersionWhereInput = { AND: [byStatus, scopeQuote(dataScope(query)), query.work === "dueQuote" ? dueQuote(now) : {}, { OR: q ? [
     { title: contains(q) }, { quote: { demand: { buyer: { name: contains(q) } } } }, { id: q },
   ] : undefined }] };
   const total = await db.quoteVersion.count({ where });
@@ -97,5 +100,5 @@ export async function listQuotes(query: DemandQuery) {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { ...quotation, quote: { select: { demandId: true } } },
   });
-  return { q, status, rows, page, pages, total };
+  return { q, status, rows, page, pages, total, filters: retainedWork(query) };
 }

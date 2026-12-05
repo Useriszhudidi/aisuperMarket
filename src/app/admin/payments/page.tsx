@@ -1,3 +1,4 @@
+import { WorkInputs, WorkNotice } from "@/components/admin/work-filter";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminShell } from "@/components/admin/shell";
@@ -18,12 +19,12 @@ async function PaymentAdmin({ searchParams }: Props) {
   const orderId = typeof query.orderId === "string" ? query.orderId.slice(0, 100) : undefined;
   const views = [["events", "支付通知与核验"], ["attempts", "支付流水"], ["exceptions", "异常队列"]] as const;
   const href = (page: number) => {
-    const params = new URLSearchParams({ view: list.view, page: String(page) });
+    const params = new URLSearchParams({ ...list.filters, view: list.view, page: String(page) });
     if (list.q) params.set("q", list.q);
     return `/admin/payments?${params}`;
   };
 
-  return <AdminShell role={viewer.role} current="payments" title="支付管理">
+  return <AdminShell title="支付管理">
     <nav className="market-categories" aria-label="支付管理视图">
       {views.map(([view, label]) => <Link key={view} href={`/admin/payments?view=${view}`}
         aria-current={view === list.view ? "page" : undefined}>{label}</Link>)}
@@ -32,9 +33,10 @@ async function PaymentAdmin({ searchParams }: Props) {
       <summary className="text-link">正式商户人工核验</summary>
       <VerifyStatementForm orderId={orderId} merchantRef={manualChannel.merchantRef} />
     </details>) : <p className="field-hint">正式商户人工收款尚未启用。</p>}
+    <WorkNotice filters={list.filters} path="/admin/payments" />
     <div className="admin-toolbar">
       <Search id="payment-search" action="/admin/payments" defaultValue={list.q} placeholder="搜索渠道流水号或订单号"
-        extra={<input type="hidden" name="view" value={list.view} />} />
+        extra={<><WorkInputs filters={list.filters} /><input type="hidden" name="view" value={list.view} /></>} />
     </div>
     <p className="admin-count">共 {list.total} 条记录</p>
     {list.rows.length ? <div className="admin-table-scroll" role="region" aria-label="支付记录" tabIndex={0}>

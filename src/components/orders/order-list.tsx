@@ -1,3 +1,4 @@
+import { WorkInputs, WorkNotice } from "@/components/admin/work-filter";
 import Link from "next/link";
 import { Pagination } from "@/components/market/pagination";
 import { Search, StatePanel, TextLink } from "@/components/market/ui";
@@ -8,7 +9,7 @@ import { OrderStatusLabel, orderDate, orderMoney } from "./details";
 export function OrderList({ list, staff = false }: { list: Awaited<ReturnType<typeof listOrders>>; staff?: boolean }) {
   const base = staff ? "/admin/orders" : "/account/orders";
   function href(page: number) {
-    const query = new URLSearchParams();
+    const query = new URLSearchParams(list.filters);
     if (list.q) query.set("q", list.q);
     if (list.state) query.set("status", list.state);
     if (page > 1) query.set("page", String(page));
@@ -16,12 +17,13 @@ export function OrderList({ list, staff = false }: { list: Awaited<ReturnType<ty
   }
 
   return <>
+    <WorkNotice filters={list.filters} path={base} />
     <div className="admin-toolbar">
       <Search id="order-search" action={base} defaultValue={list.q} placeholder="搜索订单号、商品或规格"
-        extra={<select className="admin-status-filter" name="status" defaultValue={list.state} aria-label="订单状态">
+        extra={<><WorkInputs filters={list.filters} /><select className="admin-status-filter" name="status" defaultValue={list.state} aria-label="订单状态">
           <option value="">全部状态</option>
           {orderStates.map((state) => <option key={state} value={state}>{orderStateLabels[state]}</option>)}
-        </select>} />
+        </select></>} />
     </div>
     <p className="admin-count">共 {list.total} 笔订单</p>
     {list.rows.length ? <div className="admin-table-scroll" role="region" aria-label="订单列表" tabIndex={0}>

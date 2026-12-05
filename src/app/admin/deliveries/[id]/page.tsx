@@ -15,7 +15,7 @@ import { canOperateFulfillment } from "@/server/fulfillment/transaction";
 type Props = { params: Promise<{ id: string }> };
 
 async function Detail({ params }: Props) {
-  const viewer = await requireStaff(canOperateFulfillment);
+  await requireStaff(canOperateFulfillment);
   const id = orderReference.safeParse((await params).id);
   if (!id.success) notFound();
   const order = await deliveryDetail(id.data);
@@ -28,7 +28,7 @@ async function Detail({ params }: Props) {
     : kind === "PHYSICAL" ? [latest?.event === "SHIPPED" ? "SIGNED" : "SHIPPED"]
     : kind === "CUSTOM_PROJECT" ? ["MILESTONE", "HANDOVER"] : ["HANDOVER"];
 
-  return <AdminShell role={viewer.role} current="deliveries" title="交付详情">
+  return <AdminShell title="交付详情">
     <TextLink href="/admin/deliveries">返回交付管理</TextLink>
     <div className="fulfillment-stack">
       <section className="form-panel"><h2>{order.item.productName} · {order.item.skuName}</h2>

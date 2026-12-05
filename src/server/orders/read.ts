@@ -1,3 +1,5 @@
+import { awaitingQuotePayment, dataScope, scopeOrder } from "@/server/operations/filters";
+import { retainedWork } from "@/lib/operations";
 import type { Prisma } from "@prisma/client";
 import { frozenRefunds } from "@/server/fulfillment/transaction";
 import { db } from "@/lib/db";
@@ -77,14 +79,14 @@ function present<T extends SummaryRow>({ status, payments, paymentExceptions, pr
     simulated: payments.some(({ provider }) => provider === "mock"), canCancel: cancelReason(source, now) !== null };
 }
 
-export async function listOrders(scope: Scope, query: Query) {
+export async function listOrders(scope: Scope, query: Query, now = new Date()) {
   const q = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
   const state = orderStates.find((value) => value === query.status) ?? "";
-  const now = new Date();
   const filter = { contains: q, mode: "insensitive" as const };
   const staff = "staff" in scope;
   const where: Prisma.OrderWhereInput = {
-    ...stateFilter(state, now),
+    AND: [stateFilter(state, now), staff ? scopeOrder(dataScope(query)) : {},
+      staff && query.work === "awaitingQuotePayment" ? awaitingQuotePayment(now) : {}],
     buyerId: "buyerId" in scope ? scope.buyerId : undefined,
     OR: q ? [
       { number: filter }, { item: { productName: filter } }, { item: { skuName: filter } },
@@ -105,7 +107,7 @@ export async function listOrders(scope: Scope, query: Query) {
     const rows: SummaryRow[] = staff
       ? await tx.order.findMany({ ...args, select: { ...select, buyer: staffOrder.buyer } })
       : await tx.order.findMany({ ...args, select });
-    return { total, pages, page, q, state, rows: rows.map((row) => present(row, now)) };
+    return { total, pages, page, q, state, filters: staff ? retainedWork(query) : {}, rows: rows.map((row) => present(row, now)) };
   }, { isolationLevel: "RepeatableRead" });
 }
 
@@ -115,6 +117,6 @@ export async function findOwnedOrder(buyerId: string, id: string) {
 }
 
 export async function findStaffOrder(id: string) {
-  const row = await db.order.findUnique({ where: { id }, select: staffOrder });
+  const row = await db.order.findFirst({ where: { id, ...scopeOrder(dataScope({})) }, select: staffOrder });
   return row ? present(row, new Date()) : null;
 }

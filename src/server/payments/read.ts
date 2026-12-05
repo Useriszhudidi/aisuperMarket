@@ -1,3 +1,5 @@
+import { dataScope, paymentIssues, pendingPayment, scopeEvent, scopePayment } from "@/server/operations/filters";
+import { retainedWork } from "@/lib/operations";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { pageNumber } from "@/components/market/pagination";
@@ -23,18 +25,20 @@ const attemptLabels = { PENDING: "待核验", SUCCEEDED: "已核验到账", FAIL
 
 export async function listPaymentActivity(query: Query) {
   const q = queryText(query);
-  const view = query.view === "exceptions" || query.view === "attempts" ? query.view : "events";
+  const view = query.work === "paymentIssues" || query.view === "exceptions" ? "exceptions"
+    : query.work === "pendingPayment" || query.view === "attempts" ? "attempts" : "events";
   const search = { contains: q, mode: "insensitive" as const };
 
   if (view === "attempts") {
-    const where: Prisma.PaymentWhereInput = q ? { OR: [{ externalRef: search }, { order: { number: search } }] } : {};
+    const where: Prisma.PaymentWhereInput = { AND: [scopePayment(dataScope(query)), query.work === "pendingPayment" ? pendingPayment : {}],
+      OR: q ? [{ externalRef: search }, { order: { number: search } }] : undefined };
     const pagination = paging(query, await db.payment.count({ where }));
     const attempts = await db.payment.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: pagination.skip, take: limit,
       select: { id: true, externalRef: true, provider: true, receivedCents: true, currency: true, status: true,
         createdAt: true, order: { select: { id: true, number: true } } },
     });
-    return { ...pagination, q, view, rows: attempts.map((row) => ({
+    return { ...pagination, q, view, filters: retainedWork(query), rows: attempts.map((row) => ({
       id: row.id, externalRef: row.externalRef, provider: row.provider, amountCents: row.receivedCents,
       currencyCode: row.currency, createdAt: row.createdAt, orderId: row.order.id, orderNumber: row.order.number,
       outcome: attemptLabels[row.status], reason: null, evidence: null, receiptRecorded: row.status === "SUCCEEDED",
@@ -42,7 +46,7 @@ export async function listPaymentActivity(query: Query) {
   }
 
   const where: Prisma.PaymentEventWhereInput = {
-    ...(view === "exceptions" ? { exception: { is: { resolvedAt: null } } } : {}),
+    AND: [scopeEvent(dataScope(query)), view === "exceptions" ? paymentIssues : {}],
     OR: q ? [{ externalRef: search }, { orderNumber: search }] : undefined,
   };
   const pagination = paging(query, await db.paymentEvent.count({ where }));
@@ -53,7 +57,7 @@ export async function listPaymentActivity(query: Query) {
       receipt: { select: { id: true } }, exception: { select: { reason: true, resolvedAt: true } },
       reviewer: { select: { name: true } } },
   });
-  return { ...pagination, q, view, rows: events.map((event) => ({
+  return { ...pagination, q, view, filters: retainedWork(query), rows: events.map((event) => ({
     id: event.id, externalRef: event.externalRef, provider: event.provider, amountCents: event.amountCents,
     currencyCode: event.currencyCode, createdAt: event.createdAt, orderId: event.orderId, orderNumber: event.orderNumber,
     outcome: outcomeLabels[event.outcome],

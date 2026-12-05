@@ -1,3 +1,4 @@
+import { WorkInputs, WorkNotice } from "@/components/admin/work-filter";
 import Link from "next/link";
 import { Pagination } from "@/components/market/pagination";
 import { PreviewNote, Search, StatePanel, TextLink } from "@/components/market/ui";
@@ -24,10 +25,11 @@ function Options({ name, label, current, labels }: { name: string; label: string
 
 export function DemandList({ result, staff }: { result: Awaited<ReturnType<typeof listDemands>>; staff: boolean }) {
   const path = staff ? "/admin/demands" : "/account/demands";
-  const href = (page: number) => `${path}?${new URLSearchParams({ page: String(page), q: result.q, status: result.status ?? "", source: result.source ?? "" })}`;
+  const href = (page: number) => `${path}?${new URLSearchParams({ ...result.filters, page: String(page), q: result.q, status: result.status ?? "", source: result.source ?? "" })}`;
   return <div className="fulfillment-stack">
+    <WorkNotice filters={result.filters} path={path} />
     <div className="admin-toolbar"><Search id="demand-search" label="搜索需求" action={path} defaultValue={result.q} placeholder="搜索需求描述"
-      extra={<><Options name="status" label="状态" labels={demandStatuses} current={result.status} />
+      extra={<><WorkInputs filters={result.filters} /><Options name="status" label="状态" labels={demandStatuses} current={result.status} />
         <Options name="source" label="来源" labels={demandSources} current={result.source} /></>} /></div>
     <p className="admin-count">共 {result.total} 条需求</p>
     {result.rows.length ? <div className="admin-table-scroll" tabIndex={0} role="region" aria-label="需求列表">
@@ -152,7 +154,7 @@ export function StaffDemandView({ demand, viewer, offers, offerSearch }: {
     <section className="form-panel"><h2>运营跟进</h2>
       <dl className="summary-list">
         <div><dt>负责人</dt><dd>{demand.assignee?.name ?? "待领取"}</dd></div>
-        <div><dt>客户</dt><dd>{demand.buyer?.name ?? "待关联"}{demand.buyer && !demand.confirmedAt && " · 待客户确认"}</dd></div>
+        <div><dt>客户</dt><dd>{demand.buyer ? <TextLink href={`/admin/customers/${demand.buyer.id}`}>{demand.buyer.name}</TextLink> : "待关联"}{demand.buyer && !demand.confirmedAt && " · 待客户确认"}</dd></div>
         {demand.legalRef && <div><dt>线索来源依据</dt><dd>{demand.legalRef}</dd></div>}
         {demand.matchedOffer && <div><dt>已匹配</dt><dd>{demand.matchedOffer.supplier.name} · {demand.matchedOffer.label}
           {demand.matchedOffer.costCents !== null && ` · 预计 ${orderMoney(demand.matchedOffer.costCents)}`}
@@ -163,15 +165,15 @@ export function StaffDemandView({ demand, viewer, offers, offerSearch }: {
         {!demand.buyer && <DemandActionForm endpoint={action} values={{ action: "bind" }} label="关联客户">
           <label className="field"><span>客户账号标识</span><input name="buyerId" required maxLength={100} /></label>
         </DemandActionForm>}
-        <DemandActionForm endpoint={action} values={{ action: "followup" }} label="记录内部跟进">
+        <details><summary>记录内部跟进</summary><DemandActionForm endpoint={action} values={{ action: "followup" }} label="记录内部跟进">
           <label className="field"><span>内部备注</span><textarea name="note" required minLength={2} maxLength={1000} /></label>
-        </DemandActionForm>
-        <DemandActionForm endpoint={action} values={{ action: "close" }} label="关闭需求">
+        </DemandActionForm></details>
+        <details><summary>关闭需求</summary><DemandActionForm endpoint={action} values={{ action: "close" }} label="关闭需求">
           <label className="admin-check-row"><input type="checkbox" required /><span>确认关闭需求，未成交的报价会同时撤回。</span></label>
-        </DemandActionForm>
+        </DemandActionForm></details>
       </>}
     </section>
-    {canHandle && <section className="form-panel"><h2>匹配供货方案</h2>
+    {canHandle && <details className="form-panel" open={!demand.matchedOffer || Boolean(offerSearch)}><summary>匹配供货方案</summary>
       <Search action={`/admin/demands/${demand.id}`} id="offer-search" label="搜索供货方案" name="offer" defaultValue={offerSearch} placeholder="搜索商品、供应商或方案" />
       {offers.length ? <DemandActionForm endpoint={action} values={{ action: "match" }} label="匹配供货方案">
         <label className="field"><span>供货方案</span><select name="offerId" required defaultValue={demand.matchedOffer?.id ?? ""}>
@@ -179,7 +181,7 @@ export function StaffDemandView({ demand, viewer, offers, offerSearch }: {
           {offers.map((offer) => <option key={offer.id} value={offer.id}>{offer.sku.product.name} · {offer.sku.name} · {offer.supplier.name} · {offer.label}</option>)}
         </select></label>
       </DemandActionForm> : <p>没有符合条件的供货方案。</p>}
-    </section>}
+    </details>}
     <section className="form-panel"><h2>报价版本</h2>
       {versions.length ? <ol className="fulfillment-timeline">{versions.map((version) => <li key={version.id}>
         <details open={version.id === currentDraft?.id}>
@@ -195,7 +197,7 @@ export function StaffDemandView({ demand, viewer, offers, offerSearch }: {
         </details>
       </li>)}</ol> : <p>匹配供货方案后可以创建报价。</p>}
     </section>
-    {canHandle && demand.confirmedAt && demand.matchedOffer && <section className="form-panel"><h2>创建报价草稿</h2>
+    {canHandle && demand.confirmedAt && demand.matchedOffer && <details className="form-panel"><summary>创建报价草稿</summary>
       <p>创建新版本后，上一版本停止成交。客户仅能看到已发送的版本。</p>
       <DemandActionForm endpoint={`/api/admin/demands/${demand.id}/quote`} label="创建报价草稿" mode="quote" primary>
         <label className="field"><span>报价标题</span><input name="title" required minLength={2} maxLength={100} /></label>
@@ -212,17 +214,18 @@ export function StaffDemandView({ demand, viewer, offers, offerSearch }: {
           <label className="field"><span>报价截止时间（北京时间）</span><input name="expiresAt" type="datetime-local" required /></label>
         </div>
       </DemandActionForm>
-    </section>}
+    </details>}
     <DemandTimeline events={demand.events} />
   </div>;
 }
 
 export function QuoteList({ result }: { result: Awaited<ReturnType<typeof listQuotes>> }) {
   const path = "/admin/quotes";
-  const href = (page: number) => `${path}?${new URLSearchParams({ page: String(page), q: result.q, status: result.status ?? "" })}`;
+  const href = (page: number) => `${path}?${new URLSearchParams({ ...result.filters, page: String(page), q: result.q, status: result.status ?? "" })}`;
   return <div className="fulfillment-stack">
+    <WorkNotice filters={result.filters} path={path} />
     <div className="admin-toolbar"><Search id="quote-search" label="搜索报价" action={path} defaultValue={result.q} placeholder="搜索报价标题或客户"
-      extra={<Options name="status" label="状态" labels={quoteStatuses} current={result.status} />} /></div>
+      extra={<><WorkInputs filters={result.filters} /><Options name="status" label="状态" labels={quoteStatuses} current={result.status} /></>} /></div>
     <p className="admin-count">共 {result.total} 个报价版本</p>
     {result.rows.length ? <div className="admin-table-scroll" tabIndex={0} role="region" aria-label="报价列表">
       <table className="admin-table"><thead><tr><th scope="col">报价</th><th scope="col">状态</th><th scope="col">截止时间</th><th scope="col">订单进度</th></tr></thead>

@@ -1,3 +1,4 @@
+import { WorkInputs, WorkNotice } from "@/components/admin/work-filter";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -46,18 +47,19 @@ async function Content({ searchParams }: Props) {
   const query = await searchParams;
   const viewExceptions = query.view === "exceptions" && canViewPayments(viewer.role);
   const result = viewExceptions ? null : await listRefunds(query);
-  const href = (page: number) => `/admin/refunds?${new URLSearchParams({ q: result?.q ?? "", status: result?.status ?? "", page: String(page) })}`;
-  return <AdminShell role={viewer.role} current="refunds" title="退款管理">
+  const href = (page: number) => `/admin/refunds?${new URLSearchParams({ ...result?.filters, q: result?.q ?? "", status: result?.status ?? "", page: String(page) })}`;
+  return <AdminShell title="退款管理">
     {canViewPayments(viewer.role) && <nav className="market-categories" aria-label="退款管理视图">
       <Link href="/admin/refunds" aria-current={!viewExceptions ? "page" : undefined}>整单退款</Link>
       <Link href="/admin/refunds?view=exceptions" aria-current={viewExceptions ? "page" : undefined}>异常实收</Link>
     </nav>}
     {viewExceptions ? <AbnormalReceipts query={query} writable={canManageFunds(viewer.role, viewer.id)} /> : result && <div className="fulfillment-stack">
+      <WorkNotice filters={result.filters} path="/admin/refunds" />
       <div className="admin-toolbar"><Search id="refund-search" action="/admin/refunds" defaultValue={result.q} placeholder="搜索订单号或关联工单"
-        extra={<select name="status" aria-label="退款状态" className="admin-status-filter" defaultValue={result.status ?? ""}>
+        extra={<><WorkInputs filters={result.filters} /><select name="status" aria-label="退款状态" className="admin-status-filter" defaultValue={result.status ?? ""}>
           <option value="">全部状态</option>
           {Object.entries(refundLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>} /></div>
+        </select></>} /></div>
       <p className="admin-count">共 {result.total} 笔申请</p>
       {result.rows.length ? <div className="admin-table-scroll" tabIndex={0} role="region" aria-label="整单退款">
         <table className="admin-table"><thead><tr><th scope="col">订单</th><th scope="col">申请原因</th><th scope="col">整单金额</th>

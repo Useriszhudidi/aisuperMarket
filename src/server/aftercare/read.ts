@@ -1,3 +1,5 @@
+import { dataScope, openSupport, refundApproval, refundVerification, scopeOrder, scopeRefund, scopeSupport } from "@/server/operations/filters";
+import { retainedWork } from "@/lib/operations";
 import type { Prisma, Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -19,7 +21,7 @@ function paging(query: Query, total: number) {
 }
 const supportAccess = (viewer: SupportScope): Prisma.SupportTicketWhereInput => ({
   ...("buyerId" in viewer ? { buyerId: viewer.buyerId } : viewer.staff === "FINANCE" ? { kind: "REFUND" } : {}),
-  ...(env.NODE_ENV === "production" ? { OR: [{ refund: null }, { refund: { simulated: false } }] } : {}),
+  ...scopeSupport(dataScope({})),
 });
 const orderRef = { id: true, number: true, item: { select: { productName: true, skuName: true } } } satisfies Prisma.OrderSelect;
 const publicRefund = {
@@ -33,13 +35,14 @@ export async function listSupport(viewer: SupportScope, query: Query) {
   const status = supportStatuses.find((entry) => entry === query.status);
   const match = { contains: q, mode: "insensitive" as const };
   const where: Prisma.SupportTicketWhereInput = {
-    status, AND: [supportAccess(viewer), q ? { OR: [{ subject: match }, { order: { number: match } }] } : {}],
+    status, AND: [supportAccess(viewer), "staff" in viewer ? scopeSupport(dataScope(query)) : {},
+      "staff" in viewer && query.work === "openSupport" ? openSupport : {}, q ? { OR: [{ subject: match }, { order: { number: match } }] } : {}],
   };
   const pagination = paging(query, await db.supportTicket.count({ where }));
   const rows = await db.supportTicket.findMany({ where, skip: pagination.skip, take: pageSize, orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     select: { id: true, subject: true, kind: true, status: true, updatedAt: true, order: { select: orderRef },
       assigned: { select: { name: true } }, refund: { select: { id: true, simulated: true, status: true } } } });
-  return { ...pagination, rows, q, status };
+  return { ...pagination, rows, q, status, filters: "staff" in viewer ? retainedWork(query) : {} };
 }
 
 export function supportDetail(viewer: SupportScope, id: string) {
@@ -64,18 +67,19 @@ export async function listRefunds(query: Query) {
   const q = qValue(query);
   const status = refundStatuses.find((entry) => entry === query.status);
   const match = { contains: q, mode: "insensitive" as const };
-  const where: Prisma.RefundWhereInput = { ...source, status, OR: q ? [{ order: { number: match } }, { ticket: { subject: match } }] : undefined };
+  const where: Prisma.RefundWhereInput = { ...source, status, AND: [scopeRefund(dataScope(query)),
+    query.work === "refundApproval" ? refundApproval : query.work === "refundVerification" ? refundVerification : {}], OR: q ? [{ order: { number: match } }, { ticket: { subject: match } }] : undefined };
   const pagination = paging(query, await db.refund.count({ where }));
   const rows = await db.refund.findMany({ where, skip: pagination.skip, take: pageSize, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { id: true, status: true, amountCents: true, reason: true, simulated: true, createdAt: true, order: { select: {
       ...orderRef, procurement: { select: { status: true } },
     } } } });
-  return { ...pagination, rows, q, status };
+  return { ...pagination, rows, q, status, filters: retainedWork(query) };
 }
 
 export async function refundDetail(role: Role, id: string) {
   const financial = canViewPayments(role);
-  const record = await db.refund.findFirst({ where: { id, ...source }, select: {
+  const record = await db.refund.findFirst({ where: { id, ...source, ...scopeRefund(dataScope({})) }, select: {
     ...publicRefund, ticketId: true, procurementConflictAt: true, order: { select: {
       ...orderRef, status: true, procurement: { select: { status: true } },
     } },
@@ -104,6 +108,7 @@ export async function listAbnormalReceipts(query: Query) {
   const q = qValue(query);
   const filter = { contains: q, mode: "insensitive" as const };
   const where: Prisma.PaymentReceiptWhereInput = { ...receiptScope, paymentId: null, firstEvent: { outcome: "EXCEPTION" },
+    ...(env.NODE_ENV === "production" ? { NOT: { firstEvent: { order: { NOT: scopeOrder("LIVE") } } } } : {}),
     OR: q ? [{ externalRef: filter }, { firstEvent: { orderNumber: filter } }] : undefined };
   const page = paging(query, await db.paymentReceipt.count({ where }));
   const rows = await db.paymentReceipt.findMany({ where, skip: page.skip, take: pageSize, orderBy: [{ receivedAt: "desc" }, { id: "desc" }],

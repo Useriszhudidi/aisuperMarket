@@ -39,7 +39,7 @@ async function Detail({ params }: Props) {
     ...event, action: null, actor: null, issue: null, evidenceRef: null, internalNote: null,
   }));
 
-  return <AdminShell role={viewer.role} current="refunds" title="退款详情">
+  return <AdminShell title="退款详情">
     <TextLink href="/admin/refunds">返回退款管理</TextLink>
     <div className="fulfillment-stack">
       <section className="form-panel"><h2>{refund.order.item?.productName ?? "整单退款"}</h2>

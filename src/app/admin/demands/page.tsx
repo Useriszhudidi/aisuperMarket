@@ -9,9 +9,9 @@ import { canOperateDemand } from "@/server/demands/write";
 
 type Props = { searchParams: Promise<DemandQuery> };
 async function Content({ searchParams }: Props) {
-  const viewer = await requireStaff(canOperateDemand);
+  await requireStaff(canOperateDemand);
   const result = await listDemands(await searchParams);
-  return <AdminShell role={viewer.role} current="demands" title="需求管理">
+  return <AdminShell title="需求管理">
     <div className="fulfillment-stack">
       <DemandList result={result} staff />
       <details className="form-panel"><summary>录入客户线索</summary>

@@ -25,7 +25,7 @@ async function Editor(props: Props) {
   };
   const locked = row?.status === "ARCHIVED" || (resource === "users" && row?.id === viewer.id);
 
-  return <AdminShell title={title} role={viewer.role} current={resource}>
+  return <AdminShell title={title}>
     {locked ? <StatePanel title="此记录不可编辑" description="归档记录与管理员自己的账号不可在此编辑。"
       action={<TextLink href={`/admin/${resource}`}>返回列表</TextLink>} /> :
       <EditForm resource={resource} id={row?.id} revision={row?.updatedAt.toISOString()}>

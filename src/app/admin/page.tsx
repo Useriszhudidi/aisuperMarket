@@ -3,46 +3,35 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AdminShell } from "@/components/admin/shell";
 import { CatalogLoading, StatePanel } from "@/components/market/ui";
-import { db } from "@/lib/db";
-import { canManageCatalog } from "@/lib/auth/permissions";
 import { requireStaff } from "@/lib/auth/viewer";
-import { titles } from "@/server/admin/read";
-import { isResource } from "@/server/admin/validation";
+import { env } from "@/lib/env";
+import { operationsDashboard } from "@/server/operations/dashboard";
+import type { OpsQuery } from "@/server/operations/filters";
 
-export const metadata: Metadata = { title: "运营后台" };
-const date = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "short" });
-const actions: Record<string, string> = { CREATE: "新增", UPDATE: "更新", ARCHIVE: "归档", BOOTSTRAP: "初始化", CANCEL: "取消", VERIFY_PAYMENT: "付款核验" };
+export const metadata: Metadata = { title: "运营工作台" };
+type Props = { searchParams: Promise<OpsQuery> };
 
-async function Dashboard() {
+async function Dashboard({ searchParams }: Props) {
   const viewer = await requireStaff();
-  if (!canManageCatalog(viewer.role)) {
-    return <AdminShell role={viewer.role} title="工作台">
-      <StatePanel icon="info" title="财务工作台" description="可查看订单、核验记录及待处理任务。" />
-    </AdminShell>;
-  }
-  const [products, categories, suppliers, updates] = await Promise.all([
-    db.product.count({ where: { status: "ACTIVE" } }),
-    db.category.count({ where: { status: "ACTIVE" } }),
-    db.supplier.count({ where: { status: "ACTIVE" } }),
-    db.auditLog.findMany({ where: viewer.role === "ADMIN" ? undefined : { entity: { not: "users" } },
-      orderBy: { createdAt: "desc" }, take: 8, select: { id: true, action: true, entity: true, createdAt: true } }),
-  ]);
-  return <AdminShell role={viewer.role} title="工作台">
-    <div className="admin-metrics">
-      <Link href="/admin/products"><span>上架商品</span><strong>{products}</strong></Link>
-      <Link href="/admin/categories"><span>可用分类</span><strong>{categories}</strong></Link>
-      <Link href="/admin/suppliers"><span>在用供应商</span><strong>{suppliers}</strong></Link>
-    </div>
-    <section className="form-panel admin-recent">
-      <h2>近期操作</h2>
-      {updates.length ? <ul>{updates.map((item) => <li key={item.id}>
-        <span>{actions[item.action]} · {item.entity === "orders" ? "订单" : item.entity === "payments" ? "支付" : isResource(item.entity) ? titles[item.entity] : "记录"}</span>
-        <time dateTime={item.createdAt.toISOString()}>{date.format(item.createdAt)}</time>
-      </li>)}</ul> : <p className="field-hint">暂无操作记录。</p>}
-    </section>
+  const { cards, scope } = await operationsDashboard(viewer.role, await searchParams);
+  const groups = [
+    { title: "优先核查", cards: cards.filter(({ urgent, count }) => urgent && count > 0) },
+    { title: "日常待办", cards: cards.filter(({ urgent }) => !urgent) },
+  ];
+  return <AdminShell title="工作台">
+    {env.NODE_ENV !== "production" && <nav className="order-actions ops-scope" aria-label="数据范围">
+      <Link href="/admin?scope=LIVE" className="button button-secondary" aria-current={scope === "LIVE" ? "page" : undefined}>经营数据</Link>
+      <Link href="/admin?scope=DEMO" className="button button-secondary" aria-current={scope === "DEMO" ? "page" : undefined}>开发演示</Link>
+    </nav>}
+    {groups.map((group) => <section className="ops-queue" key={group.title} aria-label={group.title}>
+      <h2>{group.title}</h2>
+      {group.cards.length ? <div className="admin-metrics">{group.cards.map((card) =>
+        <Link href={card.href} key={card.href} data-urgent={card.urgent}><span>{card.label}</span><strong>{card.count}</strong></Link>)}
+      </div> : <StatePanel icon="info" title="暂无优先核查任务" description="支付异常、采购结果未知及超期交付会显示在这里。" />}
+    </section>)}
   </AdminShell>;
 }
 
-export default function AdminPage() {
-  return <Suspense fallback={<CatalogLoading />}><Dashboard /></Suspense>;
+export default function Page(props: Props) {
+  return <Suspense fallback={<CatalogLoading />}><Dashboard {...props} /></Suspense>;
 }
