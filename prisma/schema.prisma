@@ -78,6 +78,7 @@ model User {
   accounts      Account[]
   auditLogs     AuditLog[]
   orders        Order[]
+  guideDemands  GuideDemand[]
   verifiedPaymentEvents PaymentEvent[]
   procurementAttempts ProcurementAttempt[] @relation("ProcurementOperator")
   procurementUpdates ProcurementAttempt[] @relation("ProcurementReviewer")
@@ -887,4 +888,20 @@ model ProcurementSpend {
   @@unique([supplierId, externalOrderRef, simulated])
   @@index([procurementId, exception, createdAt])
   @@index([attemptId])
+}
+
+model GuideDemand {
+  id           String   @id @default(cuid())
+  buyerId      String
+  buyer        User     @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  requestId    String   @db.Uuid
+  description  String
+  budgetCents  Int?
+  scenario     String?
+  deliveryKind DeliveryKind?
+  restrictions String[] @default([])
+  createdAt    DateTime @default(now())
+
+  @@unique([buyerId, requestId])
+  @@index([buyerId, createdAt])
 }

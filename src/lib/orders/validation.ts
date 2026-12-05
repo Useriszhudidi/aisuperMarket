@@ -10,5 +10,5 @@ export const checkoutInput = z.strictObject({
 export type CheckoutInput = z.infer<typeof checkoutInput>;
 
 export function safeLoginReturn(value: string | string[] | undefined) {
-  return typeof value === "string" && /^\/checkout\/[A-Za-z0-9_-]{1,100}$/.test(value) ? value : "/account";
+  return typeof value === "string" && (value === "/request" || /^\/checkout\/[A-Za-z0-9_-]{1,100}$/.test(value)) ? value : "/account";
 }

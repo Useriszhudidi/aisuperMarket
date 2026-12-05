@@ -223,3 +223,17 @@ it("revalidates the chosen offer after releasing a refund freeze", async () => {
   await db.supplierOffer.update({ where: { id: fixture.offer.id }, data: { costCents: 4000 } });
   await expect(recordDelivery(ops.id, fixture.order.id, handover())).resolves.toMatchObject({ id: expect.any(String) });
 });
+
+it("closing a support ticket preserves the refund and fulfillment freeze", async () => {
+  const fixture = await paid();
+  const ops = await user("OPS");
+  const refund = await request(fixture);
+  await updateSupport(ops.id, refund.ticketId, true, { action: "claim" });
+  await updateSupport(ops.id, refund.ticketId, true, { action: "close" });
+
+  expect(await db.supportTicket.findUnique({ where: { id: refund.ticketId } })).toMatchObject({ status: "CLOSED" });
+  expect(await db.refund.findUnique({ where: { id: refund.id } })).toMatchObject({ status: "REQUESTED", ticketId: refund.ticketId });
+  await expect(claim(ops.id, fixture)).rejects.toMatchObject({ status: 409, message: "订单存在退款冻结。" });
+  expect(await db.procurementAttempt.count({ where: { procurement: { orderId: fixture.order.id } } })).toBe(0);
+  expect(await db.refundTransfer.count({ where: { refundId: refund.id } })).toBe(0);
+});

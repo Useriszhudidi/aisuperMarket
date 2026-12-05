@@ -182,3 +182,17 @@ html:has(.market-dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+.guide-examples { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-3); }
+.form-panel .guide-examples .button { width: auto; font-size: var(--text-sm); }
+.guide-fields, .guide-checks { margin-block: var(--space-3); }
+.guide-checks > div { display: flex; flex-wrap: wrap; column-gap: var(--space-4); }
+.guide-analysis { margin-bottom: var(--space-5); }
+.guide-card-details { display: grid; gap: var(--space-2); margin-block: var(--space-3); color: var(--muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.guide-card-details strong { color: var(--foreground); }
+.guide-unmet { margin-block: var(--space-4); color: var(--muted); }
+.guide-unmet h3 { color: var(--foreground); }
+.guide-unmet ul { padding-inline-start: 1.4em; }
+.guide-empty { min-width: 0; }
+.guide-empty .review-status { overflow-wrap: anywhere; }
+@media (max-width: 680px) { .guide-product-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -90,20 +90,3 @@ export function filterProducts(products: readonly Product[], filters: Filters, c
     return filters.sort === "price-asc" ? aPrice - bPrice : bPrice - aPrice;
   });
 }
-
-export function matchProducts(products: readonly Product[], intent: string, scenario: ScenarioId | "", budget: number | null) {
-  const normalized = intent.toLocaleLowerCase("zh-CN");
-  const detected = scenarios.filter(({ keywords }) => keywords.some((keyword) => normalized.includes(keyword)));
-  return products
-    .map((product) => ({
-      product,
-      score: Number(normalized.includes(product.name.toLocaleLowerCase("zh-CN"))) * 3 +
-        detected.filter(({ id }) => product.scenarios.includes(id)).length + Number(Boolean(scenario)),
-    }))
-    .filter(({ product, score }) => score > 0 &&
-      (!scenario || product.scenarios.includes(scenario)) &&
-      (budget === null || product.skus.some(({ price }) => price.mode === "fixed" && price.cents <= budget)))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 4)
-    .map(({ product }) => product);
-}

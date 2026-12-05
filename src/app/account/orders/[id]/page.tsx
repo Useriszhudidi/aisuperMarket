@@ -34,7 +34,7 @@ async function OrderContent({ params }: { params: Promise<{ id: string }> }) {
         <dl className="summary-list">
           <div><dt>订单总价</dt><dd>{orderMoney(order.totalCents)} CNY</dd></div>
           <div><dt>创建时间</dt><dd>{orderDate(order.createdAt)}</dd></div>
-          <div><dt>有效期至</dt><dd>{orderDate(order.expiresAt)}</dd></div>
+          <div><dt>付款截止时间</dt><dd>{orderDate(order.expiresAt)}</dd></div>
           {order.cancelledAt && <div><dt>取消时间</dt><dd>{orderDate(order.cancelledAt)}</dd></div>}
         </dl>
         {order.state === "AWAITING_PAYMENT" && !mockPaymentEnabled && !manualChannel && <PreviewNote>正式支付暂未开放。</PreviewNote>}

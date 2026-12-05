@@ -11,7 +11,7 @@ export const deliveryLabels: Record<DeliveryKind, string> = {
 
 const catalogSkus = {
   ...skuEligibilitySelect,
-  id: true, name: true, description: true, audience: true, billingLabel: true, deliveryKind: true,
+  id: true, name: true, description: true, audience: true, scenes: true, billingKind: true, billingLabel: true, deliveryKind: true,
   delivery: true, timing: true, limits: true, support: true,
   offers: { where: { status: "CONFIRMED" }, select: offerEligibilitySelect },
 } satisfies Prisma.SkuSelect;
@@ -35,7 +35,9 @@ function productDto(row: SelectedProduct, now: Date, includeDemo: boolean): Prod
     const price: Price = fixed && sku.priceCents !== null ? { mode: "fixed", cents: sku.priceCents, billing: sku.billingLabel } : { mode: "quote" };
     return {
       id: sku.id, name: sku.name, description: sku.description, audience: sku.audience,
-      price, delivery: sku.delivery, timing: sku.timing, limits: sku.limits,
+      price, configuredPriceMode: sku.priceMode, billingKind: sku.billingKind, deliveryKind: sku.deliveryKind,
+      deliveryLabel: deliveryLabels[sku.deliveryKind], scenarios: scenarios.flatMap(({ id }) => sku.scenes.includes(id) ? [id] : []),
+      delivery: sku.delivery, timing: sku.timing, limits: sku.limits,
       support: sku.support, refundPolicyVersion: sku.refundPolicyVersion,
     };
   });

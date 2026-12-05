@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filterProducts, marketUrl, matchProducts, readFilters } from "../../src/lib/catalog/search";
+import { filterProducts, marketUrl, readFilters } from "../../src/lib/catalog/search";
+import { rankCatalog } from "@/lib/guide/rules";
 import type { Product, Sku } from "../../src/lib/catalog/types";
 
 const sku: Omit<Sku, "price"> = {
@@ -15,7 +16,7 @@ const workflow: Product = {
   skus: [{ ...sku, price: { mode: "quote" } }],
 };
 const mixed: Product = {
-  ...workflow, slug: "mixed", name: "团队工作流",
+  ...workflow, slug: "mixed", name: "团队工作流", summary: "客服工单自动化",
   skus: [...workflow.skus, { ...sku, id: "fixed", price: { mode: "fixed", cents: 12900, billing: "套" } }],
 };
 const products = [workflow, mixed, writing];
@@ -38,9 +39,11 @@ describe("stage 02 catalog", () => {
   });
 
   it("requires a matching intent and a known fixed price when a budget is supplied", () => {
-    expect(matchProducts(products, "我想整理会议纪要", "", 3900)).toEqual([writing]);
-    expect(matchProducts(products, "需要客服自动化", "automation", 12000)).toEqual([]);
-    expect(matchProducts(products, "需要客服自动化", "automation", 12900)).toEqual([mixed]);
-    expect(matchProducts(products, "火星", "", null)).toEqual([]);
+    const matched = (intent: string, budgetCents?: number, scenario?: "automation") =>
+      rankCatalog(products, { intent, budgetCents, scenario }).picks.map(({ product }) => product.slug);
+    expect(matched("我想整理会议纪要", 3900)).toEqual(["writing"]);
+    expect(matched("需要客服自动化", 12000, "automation")).toEqual([]);
+    expect(matched("需要客服自动化", 12900, "automation")).toEqual(["mixed"]);
+    expect(matched("火星")).toEqual([]);
   });
 });

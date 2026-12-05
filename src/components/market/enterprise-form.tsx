@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useHydrated } from "./hydration";
+import { useIntentDraft } from "./intent";
 import { Icon } from "./icon";
 import { PreviewNote } from "./ui";
 
@@ -11,7 +12,8 @@ type Draft = { project: string; scope: string; timing: string; budget: string };
 const empty: Draft = { project: "", scope: "", timing: "", budget: "" };
 
 export function EnterpriseForm() {
-  const [draft, setDraft] = useState<Draft>(empty);
+  const { draft: initialScope } = useIntentDraft();
+  const [draft, setDraft] = useState<Draft>(() => ({ ...empty, scope: initialScope }));
   const hydrated = useHydrated();
   const [review, setReview] = useState(false);
   const [scopeError, setScopeError] = useState(false);

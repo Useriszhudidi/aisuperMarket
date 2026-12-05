@@ -4,6 +4,7 @@ const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   AI_ENABLED: z.enum(["true", "false"]).default("false"),
+  AI_PROVIDER: z.string().optional(),
   PAYMENT_PROVIDER: z.enum(["disabled", "mock", "manual"]).default("disabled"),
   MANUAL_PAYMENT_APPROVAL_REF: z.string().trim().max(100).optional(),
   MANUAL_PAYMENT_ENTITY: z.string().trim().max(120).optional(),

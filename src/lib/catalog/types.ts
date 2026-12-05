@@ -1,3 +1,5 @@
+import type { BillingKind, DeliveryKind } from "@prisma/client";
+
 export const scenarios = [
   { id: "writing", name: "文案写作", icon: "pen", keywords: ["写作", "文案", "文章", "纪要"] },
   { id: "design", name: "设计制图", icon: "image", keywords: ["设计", "制图", "海报", "图片"] },
@@ -13,6 +15,11 @@ export type ScenarioId = (typeof scenarios)[number]["id"];
 export type Artwork = "documents" | "video" | "nodes" | "compute";
 export type Price = { mode: "fixed"; cents: number; billing: string } | { mode: "quote" };
 export type Sku = {
+  configuredPriceMode?: "FIXED" | "QUOTE";
+  billingKind?: BillingKind;
+  deliveryKind?: DeliveryKind;
+  deliveryLabel?: string;
+  scenarios?: readonly ScenarioId[];
   id: string;
   name: string;
   description: string;
