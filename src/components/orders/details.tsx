@@ -16,7 +16,7 @@ export function OrderStatusLabel({ state }: { state: OrderState }) {
 
 type Item = {
   productName: string; skuName: string; quantity: number; billingKind: string; billingLabel: string;
-  delivery: string; timing: string; limits: string; refundTerms: string; refundPolicyVersion: string;
+  acceptanceCriteria?: string | null; delivery: string; timing: string; limits: string; refundTerms: string; refundPolicyVersion: string;
 };
 
 export function OrderTerms({ item }: { item: Item }) {
@@ -27,6 +27,7 @@ export function OrderTerms({ item }: { item: Item }) {
     <div><dt>计费</dt><dd>{item.billingLabel}{item.billingKind === "FIXED_PERIOD" ? " · 固定周期预付，到期不自动续订" : ""}</dd></div>
     <div><dt>交付内容</dt><dd>{item.delivery}</dd></div>
     <div><dt>预计时效</dt><dd>{item.timing}</dd></div>
+    {item.acceptanceCriteria && <div><dt>验收标准</dt><dd>{item.acceptanceCriteria}</dd></div>}
     <div><dt>使用限制</dt><dd>{item.limits}</dd></div>
     <div><dt>退款条款</dt><dd>{item.refundTerms}（版本 {item.refundPolicyVersion}）</dd></div>
   </dl>;

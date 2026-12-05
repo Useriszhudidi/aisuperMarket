@@ -46,7 +46,7 @@ export async function listAdmin(resource: Resource, query: ListQuery) {
       }), (row) => ({ ...row, code: row.slug, context: row.parent?.name ?? "一级分类" }));
     }
     case "products": {
-      const where = { status, OR: q ? [{ name: filter }, { slug: filter }, { category: { name: filter } }] : undefined };
+      const where = { status, isPrivate: false, OR: q ? [{ name: filter }, { slug: filter }, { category: { name: filter } }] : undefined };
       return page(db.product.count({ where }), (skip) => db.product.findMany({
         where, skip, ...common,
         select: { id: true, name: true, slug: true, status: true, updatedAt: true, isDemo: true,
@@ -55,7 +55,7 @@ export async function listAdmin(resource: Resource, query: ListQuery) {
     }
     case "skus": {
       const productId = first(query.productId);
-      const where: Prisma.SkuWhereInput = { productId: productId || undefined, status, OR: q ?
+      const where: Prisma.SkuWhereInput = { productId: productId || undefined, status, product: { isPrivate: false }, OR: q ?
         [{ name: filter }, { code: filter }, { product: { name: filter } }] : undefined };
       return page(db.sku.count({ where }), (skip) => db.sku.findMany({
         where, skip, ...common, select: { id: true, name: true, code: true, status: true, updatedAt: true,
@@ -71,7 +71,7 @@ export async function listAdmin(resource: Resource, query: ListQuery) {
     }
     case "offers": {
       const skuId = first(query.skuId);
-      const where: Prisma.SupplierOfferWhereInput = { skuId: skuId || undefined, status: offerStatuses.find((item) => item === selection), OR: q ?
+      const where: Prisma.SupplierOfferWhereInput = { skuId: skuId || undefined, sku: { product: { isPrivate: false } }, status: offerStatuses.find((item) => item === selection), OR: q ?
         [{ label: filter }, { supplier: { name: filter } }, { sku: { name: filter } }] : undefined };
       const now = new Date();
       return page(db.supplierOffer.count({ where }), (skip) => db.supplierOffer.findMany({
@@ -92,8 +92,8 @@ export async function listAdmin(resource: Resource, query: ListQuery) {
 export async function editAdmin(resource: Resource, id: string | undefined) {
   switch (resource) {
     case "categories": return id ? db.category.findUnique({ where: { id } }) : null;
-    case "products": return id ? db.product.findUnique({ where: { id } }) : null;
-    case "skus": return id ? db.sku.findUnique({ where: { id } }) : null;
+    case "products": return id ? db.product.findUnique({ where: { id, isPrivate: false } }) : null;
+    case "skus": return id ? db.sku.findUnique({ where: { id, sourceSkuId: null } }) : null;
     case "suppliers": return id ? db.supplier.findUnique({ where: { id } }) : null;
     case "offers": return id ? db.supplierOffer.findUnique({ where: { id } }) : null;
     case "users": return id ? db.user.findUnique({
@@ -111,13 +111,13 @@ export async function editorOptions(resource: Resource, id?: string): Promise<Re
       return { [resource === "categories" ? "parentId" : "categoryId"]: rows.map((row) => ({ value: row.id, label: `${row.name} · ${row.slug}` })) };
     }
     case "skus": {
-      const rows = await db.product.findMany({ where: { status: { not: "ARCHIVED" } },
+      const rows = await db.product.findMany({ where: { status: { not: "ARCHIVED" }, isPrivate: false },
         select: { id: true, name: true, slug: true }, orderBy: { name: "asc" } });
       return { productId: rows.map((row) => ({ value: row.id, label: `${row.name} · ${row.slug}` })) };
     }
     case "offers": {
       const [skus, suppliers] = await Promise.all([
-        db.sku.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true, name: true, product: { select: { name: true } } }, orderBy: { name: "asc" } }),
+        db.sku.findMany({ where: { status: { not: "ARCHIVED" }, sourceSkuId: null }, select: { id: true, name: true, product: { select: { name: true } } }, orderBy: { name: "asc" } }),
         db.supplier.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true, name: true, code: true }, orderBy: { name: "asc" } }),
       ]);
       return {

@@ -78,7 +78,11 @@ model User {
   accounts      Account[]
   auditLogs     AuditLog[]
   orders        Order[]
-  guideDemands  GuideDemand[]
+  guideDemands  GuideDemand[] @relation("DemandBuyer")
+  assignedDemands GuideDemand[] @relation("DemandAssignee")
+  createdDemands GuideDemand[] @relation("DemandCreator")
+  demandEvents DemandEvent[]
+  quoteVersions QuoteVersion[]
   verifiedPaymentEvents PaymentEvent[]
   procurementAttempts ProcurementAttempt[] @relation("ProcurementOperator")
   procurementUpdates ProcurementAttempt[] @relation("ProcurementReviewer")
@@ -184,6 +188,7 @@ model Product {
   coverUrl       String?
   detailMedia    String[]
   status         RecordStatus @default(DRAFT)
+  isPrivate      Boolean      @default(false)
   isDemo         Boolean      @default(false)
   categoryId     String
   category       Category     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
@@ -224,7 +229,13 @@ model Sku {
   updatedAt           DateTime            @updatedAt
   offers              SupplierOffer[]
   orderItems          OrderItem[]
+  sourceSkuId         String?
+  sourceSku           Sku? @relation("QuoteSourceSku", fields: [sourceSkuId], references: [id], onDelete: Restrict)
+  privateSkus         Sku[] @relation("QuoteSourceSku")
+  demandInquiries     GuideDemand[]
+  quoteVersion        QuoteVersion?
 
+  @@index([sourceSkuId])
   @@unique([productId, code])
   @@index([productId, status, priceMode])
 }
@@ -266,6 +277,8 @@ model SupplierOffer {
   updatedAt        DateTime            @updatedAt
   selfFulfilled    Boolean             @default(false)
   orderItems       OrderItem[]
+  matchedDemands   GuideDemand[]
+  quoteVersions    QuoteVersion[]
   procurementAttempts ProcurementAttempt[]
   procurements     Procurement[]
 
@@ -339,6 +352,8 @@ model Order {
   recipient          DeliveryRecipient?
   refunds            Refund[]
   supportTickets     SupportTicket[]
+  quoteVersionId     String? @unique
+  quoteVersion       QuoteVersion? @relation(fields: [quoteVersionId], references: [id], onDelete: Restrict)
 
   @@unique([buyerId, requestId])
   @@index([buyerId, createdAt, id])
@@ -374,6 +389,7 @@ model OrderItem {
   limits              String
   refundTerms         String
   refundPolicyVersion String
+  acceptanceCriteria  String?
   createdAt           DateTime      @default(now())
 
   @@index([skuId])
@@ -890,18 +906,123 @@ model ProcurementSpend {
   @@index([attemptId])
 }
 
+enum DemandSource {
+  GUIDE
+  PERSONAL
+  ENTERPRISE
+  MANUAL
+  INQUIRY
+}
+
+enum DemandStatus {
+  NEW
+  IN_PROGRESS
+  MATCHED
+  QUOTED
+  CONVERTED
+  CLOSED
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  WITHDRAWN
+}
+
 model GuideDemand {
-  id           String   @id @default(cuid())
-  buyerId      String
-  buyer        User     @relation(fields: [buyerId], references: [id], onDelete: Restrict)
-  requestId    String   @db.Uuid
-  description  String
-  budgetCents  Int?
-  scenario     String?
-  deliveryKind DeliveryKind?
-  restrictions String[] @default([])
-  createdAt    DateTime @default(now())
+  id             String @id @default(cuid())
+  buyerId        String?
+  buyer          User? @relation("DemandBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  createdById    String?
+  createdBy      User? @relation("DemandCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assigneeId     String?
+  assignee       User? @relation("DemandAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  requestId      String @db.Uuid
+  description    String
+  budgetCents    Int?
+  budgetMinCents Int?
+  scenario       String?
+  deliveryKind   DeliveryKind?
+  restrictions   String[] @default([])
+  deliveryRequirements String?
+  source         DemandSource @default(PERSONAL)
+  status         DemandStatus @default(NEW)
+  legalRef       String?
+  confirmedAt    DateTime?
+  inquirySkuId   String?
+  inquirySku     Sku? @relation(fields: [inquirySkuId], references: [id], onDelete: Restrict)
+  matchedOfferId String?
+  matchedOffer   SupplierOffer? @relation(fields: [matchedOfferId], references: [id], onDelete: Restrict)
+  quote          Quote?
+  events         DemandEvent[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
 
   @@unique([buyerId, requestId])
+  @@unique([createdById, requestId])
   @@index([buyerId, createdAt])
+  @@index([status, updatedAt])
+  @@index([assigneeId, updatedAt])
+}
+
+model DemandEvent {
+  id        String @id @default(cuid())
+  demandId  String
+  demand    GuideDemand @relation(fields: [demandId], references: [id], onDelete: Restrict)
+  actorId   String
+  actor     User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action    String
+  note      String?
+  internal  Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([demandId, createdAt])
+}
+
+model Quote {
+  id       String @id @default(cuid())
+  demandId String @unique
+  demand   GuideDemand @relation(fields: [demandId], references: [id], onDelete: Restrict)
+  versions QuoteVersion[]
+  createdAt DateTime @default(now())
+}
+
+model QuoteVersion {
+  id                 String @id @default(cuid())
+  quoteId            String
+  quote              Quote @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  number             Int
+  requestId          String @unique @db.Uuid
+  actorId            String
+  actor              User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  status             QuoteStatus @default(DRAFT)
+  title              String
+  scope              String
+  amountCents        Int
+  estimatedCostCents Int
+  currency           Currency @default(CNY)
+  supplierOfferId    String
+  supplierOffer      SupplierOffer @relation(fields: [supplierOfferId], references: [id], onDelete: Restrict)
+  supplierName       String
+  offerLabel         String
+  deliveryKind       DeliveryKind
+  timing             String
+  acceptanceCriteria String
+  limits             String
+  refundTerms        String
+  refundPolicyVersion String
+  expiresAt          DateTime
+  sentAt             DateTime?
+  acceptedAt         DateTime?
+  privateSkuId       String? @unique
+  privateSku         Sku? @relation(fields: [privateSkuId], references: [id], onDelete: Restrict)
+  order              Order?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([quoteId, number])
+  @@index([status, createdAt])
 }

@@ -62,7 +62,7 @@ async function HomeContent() {
         <div className="enterprise-band-icon"><Icon name="briefcase" size={27} /></div>
         <div><h2 id="home-enterprise-title">为团队选型，或定制一套方案</h2>
           <p>适用于知识库搭建、内部流程自动化和团队工具部署。</p></div>
-        <Link href="/enterprise" className="button button-primary">了解企业定制<Icon name="arrow" size={17} /></Link>
+        <Link href="/enterprise" className="button button-primary">提交定制需求<Icon name="arrow" size={17} /></Link>
       </section>
 
       <section className="service-strip" aria-label="交易说明">

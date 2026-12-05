@@ -8,13 +8,13 @@ import { eligibleOffer, skuEligibilitySelect, offerEligibilitySelect } from "@/s
 import { env } from "@/lib/env";
 import { checkoutOpen } from "./policy";
 
-const orderLifetime = 30 * 60 * 1000;
+export const orderLifetime = 30 * 60 * 1000;
 
 const checkoutSelect = {
   ...skuEligibilitySelect,
   id: true, code: true, name: true, billingKind: true, billingLabel: true, deliveryKind: true,
   delivery: true, timing: true, limits: true, support: true,
-  product: { select: { slug: true, name: true, categoryId: true, status: true, isDemo: true } },
+  product: { select: { slug: true, name: true, categoryId: true, status: true, isDemo: true, isPrivate: true } },
   offers: {
     where: { status: "CONFIRMED" },
     orderBy: [{ costCents: "asc" }, { id: "asc" }],
@@ -37,6 +37,7 @@ export async function assertActiveBuyer(tx: Prisma.TransactionClient, buyerId: s
 
 export async function loadCheckoutCandidate(tx: Prisma.TransactionClient, skuId: string) {
   const sku = await tx.sku.findUnique({ where: { id: skuId }, select: checkoutSelect });
+  if (sku?.product.isPrivate) throw new HttpError(404, "规格不存在。");
   const categories = await tx.category.findMany({ select: { id: true, parentId: true, status: true, isDemo: true } });
   const now = new Date();
   const unavailable = () => new HttpError(409, "所选规格暂不可结账，请查看商品详情或询价。");
@@ -68,8 +69,8 @@ export async function loadCheckoutCandidate(tx: Prisma.TransactionClient, skuId:
   };
 }
 
-type Candidate = Awaited<ReturnType<typeof loadCheckoutCandidate>>;
-export function confirmationFor(buyerId: string, customer: Candidate["customer"]) {
+export type CheckoutCandidate = Awaited<ReturnType<typeof loadCheckoutCandidate>>;
+export function confirmationFor(buyerId: string, customer: CheckoutCandidate["customer"]) {
   return createHmac("sha256", authConfig.secret)
     .update("ai-market.checkout.v1\0").update(JSON.stringify([buyerId, customer])).digest("hex");
 }

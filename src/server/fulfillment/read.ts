@@ -14,7 +14,7 @@ const expenseReview = { spends: { some: { exception: true } } } as const;
 const paid = { status: "SUCCEEDED", ...scope } as const;
 const orderSummary = {
   id: true, number: true, status: true,
-  item: { select: { productName: true, skuName: true, skuId: true, estimatedCostCents: true, deliveryKind: true, supplierOfferId: true } },
+  item: { select: { productName: true, skuName: true, skuId: true, estimatedCostCents: true, deliveryKind: true, supplierOfferId: true, sku: { select: { sourceSkuId: true } } } },
 } satisfies Prisma.OrderSelect;
 
 function paging(query: Query, total: number) {
@@ -69,7 +69,7 @@ export async function procurementDetail(id: string) {
   if (!row?.order.item) return null;
   const [offers, history] = await Promise.all([
     db.supplierOffer.findMany({ where: {
-      skuId: row.order.item.skuId,
+      skuId: row.order.item.sku.sourceSkuId ?? row.order.item.skuId,
       OR: [{ id: row.supplierOfferId }, { status: "CONFIRMED", supplier: { status: "ACTIVE", ...(row.payment.provider === "mock" ? {} : { isDemo: false }) } }],
     }, select: { id: true, label: true, costCents: true, supplier: { select: { name: true } } }, orderBy: { label: "asc" } }),
     db.auditLog.findMany({ where: { entity: "procurement", entityId: id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],

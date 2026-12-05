@@ -32,6 +32,7 @@ export const guideInput = z.strictObject({
 export const personalDemandInput = guideInput.extend({
   audience: z.literal("personal"),
   confirmed: z.literal(true),
+  fromGuide: z.literal(true).optional(),
   requestId: z.uuid(),
 });
 

@@ -17,9 +17,10 @@ async function AccountContent() {
         <div><dt>昵称</dt><dd>{account.name}</dd></div>
         <div><dt>邮箱</dt><dd>{account.email}</dd></div>
         <div><dt>邮箱状态</dt><dd>{account.emailVerified ? "已验证" : "待验证 · 通知渠道未开通"}</dd></div>
+        <div><dt>账号标识</dt><dd><code>{account.id}</code></dd></div>
         <div><dt>角色</dt><dd>{roleLabels[account.role]}</dd></div>
       </dl>
-      <div className="order-actions"><TextLink href="/account/orders">查看我的订单</TextLink><TextLink href="/account/support">我的售后</TextLink></div>
+      <div className="order-actions"><TextLink href="/account/orders">查看我的订单</TextLink><TextLink href="/account/support">我的售后</TextLink><TextLink href="/account/demands">我的需求</TextLink></div>
       {canReadAdmin(account.role) && <TextLink href="/admin">前往管理后台</TextLink>}
       <SignOut />
     </section>

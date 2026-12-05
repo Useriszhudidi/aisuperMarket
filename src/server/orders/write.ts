@@ -5,7 +5,7 @@ import { HttpError } from "@/lib/http";
 import { cancelReason } from "@/lib/orders/state";
 import type { CheckoutInput } from "@/lib/orders/validation";
 import { lockOrder } from "./lock";
-import { assertActiveBuyer, assertCheckoutOpen, confirmationFor, confirmationMatches, loadCheckoutCandidate } from "./checkout";
+import { assertActiveBuyer, assertCheckoutOpen, confirmationFor, confirmationMatches, loadCheckoutCandidate, type CheckoutCandidate } from "./checkout";
 
 async function transaction<T>(run: (tx: Prisma.TransactionClient) => Promise<T>, retryDuplicate = false, isolationLevel: Prisma.TransactionIsolationLevel = "Serializable") {
   for (let attempt = 0; ; attempt++) {
@@ -26,9 +26,10 @@ export async function submitOrder(buyerId: string, input: CheckoutInput) {
     await assertActiveBuyer(tx, buyerId);
     const existing = await tx.order.findUnique({
       where: { buyerId_requestId: { buyerId, requestId: input.requestId } },
-      select: { id: true, confirmationDigest: true, item: { select: { skuId: true } } },
+      select: { id: true, confirmationDigest: true, quoteVersionId: true, item: { select: { skuId: true } } },
     });
     if (existing) {
+      if (existing.quoteVersionId) throw new HttpError(404, "规格不存在。");
       if (existing.item?.skuId !== input.skuId || !confirmationMatches(input.confirmation, existing.confirmationDigest)) {
         throw new HttpError(409, "提交编号已用于另一笔订单，请重新打开结账页。");
       }
@@ -40,21 +41,31 @@ export async function submitOrder(buyerId: string, input: CheckoutInput) {
     if (!confirmationMatches(input.confirmation, confirmationDigest)) {
       throw new HttpError(409, "价格或条款已变化，请刷新并重新确认。");
     }
-    const { customer, supply, now, expiresAt } = candidate;
-    const order = await tx.order.create({
-      data: {
-        number: `AM-${randomUUID().replaceAll("-", "").toUpperCase()}`,
-        buyerId, requestId: input.requestId, confirmationDigest,
-        currency: customer.currency, totalCents: customer.unitPriceCents, createdAt: now, expiresAt,
-        item: { create: { ...customer, ...supply } },
-      },
-      select: { id: true },
-    });
-    await tx.auditLog.create({ data: {
-      actorId: buyerId, entity: "orders", entityId: order.id, action: "CREATE", change: { status: "OPEN" },
-    } });
+    const order = await createOrderFromSnapshot(tx, buyerId, input.requestId, confirmationDigest, candidate);
     return { id: order.id, replayed: false };
   }, true);
+}
+
+type OrderSnapshot = Pick<CheckoutCandidate, "now" | "expiresAt" | "supply"> & {
+  customer: CheckoutCandidate["customer"] & { acceptanceCriteria?: string };
+};
+
+export async function createOrderFromSnapshot(tx: Prisma.TransactionClient, buyerId: string, requestId: string,
+  confirmationDigest: string, snapshot: OrderSnapshot, quoteVersionId?: string) {
+  const { customer, supply, now, expiresAt } = snapshot;
+  const order = await tx.order.create({
+    data: {
+      number: `AM-${randomUUID().replaceAll("-", "").toUpperCase()}`,
+      buyerId, requestId, confirmationDigest, quoteVersionId,
+      currency: customer.currency, totalCents: customer.unitPriceCents, createdAt: now, expiresAt,
+      item: { create: { ...customer, ...supply } },
+    },
+    select: { id: true },
+  });
+  await tx.auditLog.create({ data: {
+    actorId: buyerId, entity: "orders", entityId: order.id, action: "CREATE", change: { status: "OPEN", ...(quoteVersionId ? { quoteVersionId } : {}) },
+  } });
+  return order;
 }
 
 export async function cancelOrder(buyerId: string, id: string) {

@@ -34,7 +34,7 @@ export function ProductOptions({ skus, artwork, coverUrl, preview, initialSku, c
         <div aria-live="polite" aria-atomic="true"><span>当前规格</span><strong>{sku.name}</strong></div>
         <Price price={sku.price} />
       </div>
-      {quote ? <Link href="/enterprise" className="button button-primary sku-action">查看询价入口<Icon name="arrow" size={17} /></Link> :
+      {quote ? <Link href={`/enterprise?sku=${encodeURIComponent(sku.id)}`} className="button button-primary sku-action">查看询价入口<Icon name="arrow" size={17} /></Link> :
         checkoutEnabled && <Link href={`/checkout/${sku.id}`} className="button button-primary sku-action">前往结账<Icon name="arrow" size={17} /></Link>}
       <PreviewNote>{manualPayments ? "正式商户渠道 · 付款需核验" : checkoutEnabled ? (preview ? "开发演示 · 仅支持测试下单" : "本地结账 · 支付暂未开放") : "正式支付渠道待开通，暂不可在线购买"}</PreviewNote>
     </div>

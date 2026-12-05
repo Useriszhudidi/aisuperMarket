@@ -7,7 +7,7 @@ import { pageNumber } from "@/components/market/pagination";
 const publicItem = {
   skuId: true, quantity: true, productName: true, productSlug: true, skuCode: true, skuName: true,
   billingKind: true, billingLabel: true, unitPriceCents: true, currency: true,
-  deliveryKind: true, delivery: true, timing: true, limits: true, refundTerms: true, refundPolicyVersion: true,
+  deliveryKind: true, delivery: true, timing: true, limits: true, refundTerms: true, refundPolicyVersion: true, acceptanceCriteria: true,
 } satisfies Prisma.OrderItemSelect;
 
 const common = {

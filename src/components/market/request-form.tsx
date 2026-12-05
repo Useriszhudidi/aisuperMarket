@@ -65,7 +65,7 @@ function SubmitDemand({ input, authenticated }: { input: GuideInput; authenticat
   const running = useRef(false);
   if (input.audience === "business") return null;
   if (!authenticated) return <TextLink href="/login?next=%2Frequest">登录后提交个人定制需求</TextLink>;
-  if (saved) return <p role="status" className="review-status"><Icon name="check" size={18} />个人定制需求已提交。编号 {saved}</p>;
+  if (saved) return <p role="status" className="review-status"><Icon name="check" size={18} />个人定制需求已提交。<TextLink href={`/account/demands/${saved}`}>查看处理进度</TextLink></p>;
   return <form className="aftercare-form" onSubmit={async (event) => {
     event.preventDefault();
     if (running.current) return;
@@ -75,7 +75,7 @@ function SubmitDemand({ input, authenticated }: { input: GuideInput; authenticat
     requestId.current ||= crypto.randomUUID();
     try {
       const response = await fetch("/api/guide/demand", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...input, audience: "personal", confirmed: true, requestId: requestId.current }) });
+        body: JSON.stringify({ ...input, audience: "personal", confirmed: true, fromGuide: true, requestId: requestId.current }) });
       const result = await response.json() as { id?: string; error?: string };
       if (response.ok && result.id) setSaved(result.id);
       else setError(result.error ?? "暂未提交，请稍后重试。");
@@ -213,7 +213,7 @@ export function RequestForm({ authenticated }: { authenticated: boolean }) {
         {result.unmet.length > 0 && <div className="guide-unmet"><h3>未满足的条件</h3><ul>{unmetItems(result)}</ul></div>}
       </> : <div className="guide-empty">
         <StatePanel title="暂未匹配到商品" description="可以补充需求后重新匹配，或整理一份定制需求。"
-          action={<Link href="/enterprise" className="button button-secondary">进入定制需求</Link>} />
+          action={<Link href="/enterprise?type=guide" className="button button-secondary">进入定制需求</Link>} />
         {result.unmet.length > 0 && <div className="guide-unmet"><h3>未满足的条件</h3><ul>{unmetItems(result)}</ul></div>}
         <SubmitDemand key={match.revision} input={result.analysis.audience === "business" ? { ...match.input, audience: "business" } : match.input}
           authenticated={authenticated} />

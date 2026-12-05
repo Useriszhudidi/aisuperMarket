@@ -54,7 +54,7 @@ async function saveCategory(tx: Tx, data: z.infer<typeof categoryForm>, target: 
 }
 
 async function saveProduct(tx: Tx, data: z.infer<typeof productForm>, target: Meta) {
-  const existing = target.id ? await tx.product.findUnique({ where: { id: target.id } }) : null;
+  const existing = target.id ? await tx.product.findUnique({ where: { id: target.id, isPrivate: false } }) : null;
   revision(existing, target);
   const nodes = await categoryNodes(tx);
   if (!nodes.some(({ id, status }) => id === data.categoryId && status !== "ARCHIVED")) throw new HttpError(400, "商品分类不可用");
@@ -76,10 +76,10 @@ async function saveProduct(tx: Tx, data: z.infer<typeof productForm>, target: Me
 }
 
 async function saveSku(tx: Tx, input: z.infer<typeof skuForm>, target: Meta) {
-  const existing = target.id ? await tx.sku.findUnique({ where: { id: target.id } }) : null;
+  const existing = target.id ? await tx.sku.findUnique({ where: { id: target.id, sourceSkuId: null } }) : null;
   revision(existing, target);
   if (existing && existing.productId !== input.productId) throw new HttpError(409, "已建规格不能转移商品");
-  const product = await tx.product.findUnique({ where: { id: input.productId, status: { not: "ARCHIVED" } }, select: { isDemo: true } });
+  const product = await tx.product.findUnique({ where: { id: input.productId, isPrivate: false, status: { not: "ARCHIVED" } }, select: { isDemo: true } });
   if (!product) throw new HttpError(400, "所属商品不可用");
   const data = { ...input, saleEnabled: input.status === "ACTIVE" && input.saleEnabled };
   if (data.saleEnabled) {
@@ -106,7 +106,7 @@ async function saveOffer(tx: Tx, data: z.infer<typeof offerForm>, target: Meta, 
   if (data.selfFulfilled !== undefined && data.selfFulfilled !== (existing?.selfFulfilled ?? false) && !isAdmin) {
     throw new HttpError(403, "仅管理员可设置自有履约资格");
   }
-  const sku = await tx.sku.findUnique({ where: { id: data.skuId }, select: { status: true, deliveryKind: true } });
+  const sku = await tx.sku.findUnique({ where: { id: data.skuId, sourceSkuId: null }, select: { status: true, deliveryKind: true } });
   if (data.selfFulfilled && sku?.deliveryKind === "PHYSICAL") throw new HttpError(400, "实物规格使用实体采购");
 
   const supplier = await tx.supplier.findUnique({ where: { id: data.supplierId }, select: { status: true } });

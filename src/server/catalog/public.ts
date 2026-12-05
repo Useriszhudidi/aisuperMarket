@@ -71,7 +71,7 @@ export async function readPublicCatalog(db: PrismaClient, includeDemo: boolean, 
 
     const rows = await tx.product.findMany({
       where: {
-        slug: query.slug, status: "ACTIVE", isDemo: includeDemo ? undefined : false,
+        slug: query.slug, status: "ACTIVE", isPrivate: false, isDemo: includeDemo ? undefined : false,
         categoryId: { in: [...available] }, skus: { some: { status: "ACTIVE" } },
       },
       select: productSelect, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
