@@ -87,7 +87,8 @@ async function Task({ params }: Props) {
         {task.spends.map((spend) => <li key={spend.id}>
           <strong>{spend.simulated ? "模拟支出" : "实际支出"} {orderMoney(spend.amountCents)}{spend.exception ? " · 待核查" : ""}</strong>
           <p>{spend.externalOrderRef} · 凭证 {spend.evidenceRef}</p>
-          <p>{spend.actor.name} · {orderDate(spend.createdAt)}</p>
+          <p>实际支出时间 {spend.occurredAt ? orderDate(spend.occurredAt) : "待核查"}</p>
+          <p>{spend.actor.name} · 登记于 {orderDate(spend.createdAt)}</p>
         </li>)}
       </ol></section>}
       <section className="form-panel"><h2>操作时间线</h2>

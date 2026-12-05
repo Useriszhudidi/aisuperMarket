@@ -96,3 +96,28 @@
   .operations-workspace .search-box:has(.admin-status-filter) input[type="search"] { flex: 1 0 calc(100% - 30px); }
   .operations-workspace .search-box .admin-status-filter { flex: 1; min-height: var(--control); }
 }
+
+.report-section { display: grid; gap: var(--space-3); margin-block: var(--space-6); }
+.report-section > h2 { font-size: clamp(1.125rem, 2vw, var(--text-h2)); }
+.report-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr)); gap: var(--space-3); align-items: end; }
+.report-filters > .button { justify-self: start; }
+.report-meta { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; color: var(--muted); font-size: var(--text-sm); margin-block: var(--space-3); }
+.report-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: var(--space-3); }
+.report-metrics .form-panel { padding: var(--space-4); display: grid; gap: var(--space-1); }
+.report-metrics dt { font-weight: 600; }
+.report-metrics dd:not(.field-hint) { color: var(--brand); font-size: var(--text-card); font-weight: 720; overflow-wrap: anywhere; }
+.report-attention { border-left: 3px solid var(--warning); color: var(--warning); background: var(--warning-soft); padding: var(--space-3); }
+.report-chart { padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.report-chart svg { width: 100%; height: auto; }
+.report-chart figcaption { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); color: var(--muted); }
+.report-funnel { display: grid; gap: var(--space-2); list-style: none; }
+.report-funnel li, .report-ranked { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: var(--space-3); }
+.report-funnel li { display: grid; grid-template-columns: 105px minmax(0, 1fr) minmax(80px, auto); gap: var(--space-3); align-items: center; }
+.report-funnel meter { width: 100%; height: .5rem; appearance: none; accent-color: var(--brand); }
+.report-funnel meter::-webkit-meter-bar { background: var(--surface-muted); border: 0; border-radius: var(--radius-control); }
+.report-funnel meter::-webkit-meter-optimum-value { background: var(--brand); border-radius: var(--radius-control); }
+.report-funnel meter::-moz-meter-bar { background: var(--brand); border-radius: var(--radius-control); }
+.report-meta + .order-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.report-funnel li span { text-align: end; color: var(--muted); font-size: var(--text-xs); }
+.report-ranked { display: grid; gap: var(--space-3); min-width: 0; }
+@media (max-width: 520px) { .report-funnel li { grid-template-columns: 82px minmax(0, 1fr) auto; gap: var(--space-1); } }

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 import { localDatabase } from "./prisma/development-target";
 
-const database = localDatabase(process.env.E2E_DATABASE_URL, /^ai_market_stage(?:03|04a|04b|05a|05b|06a|06b|07a)_e2e(?:_[a-z0-9]+)?$/);
+const database = localDatabase(process.env.E2E_DATABASE_URL, /^ai_market_stage(?:03|04a|04b|05a|05b|06a|06b|07a|07b)_e2e(?:_[a-z0-9]+)?$/);
 const origin = "http://127.0.0.1:3213";
 const secret = randomBytes(32).toString("hex");
 process.env.DATABASE_URL = database;

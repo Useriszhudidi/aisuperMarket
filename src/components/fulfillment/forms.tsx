@@ -67,13 +67,14 @@ export function ProcurementResultForms({ id, attemptId, unknown, selfFulfilled, 
     <details className="form-panel" open><summary>{selfFulfilled ? "登记自有履约" : simulated ? "记录模拟采购" : "登记实际采购"}</summary>
       <ActionForm endpoint={endpoint} label={selfFulfilled ? "确认自有履约" : simulated ? "确认模拟采购" : "确认采购结果"} values={(form) => ({
         action: "confirm", attemptId, externalOrderRef: text(form, "externalOrderRef"), evidenceRef: text(form, "evidenceRef"),
-        actualCostCents: selfFulfilled ? undefined : Number(text(form, "actualCostCents")), eta: text(form, "eta"), attested: form.has("attested"),
+        actualCostCents: selfFulfilled ? undefined : Number(text(form, "actualCostCents")), eta: text(form, "eta"), occurredAt: text(form, "occurredAt"), attested: form.has("attested"),
       })}>
         <div className="admin-field-grid">
           {!selfFulfilled && <>
             <label className="field"><span>供应商订单号</span><input name="externalOrderRef" maxLength={120} required /></label>
             <label className="field"><span>{simulated ? "模拟支出（人民币分）" : "实际支出（人民币分）"}</span>
               <input name="actualCostCents" type="number" min="0" max="2147483647" step="1" required /></label>
+            <DateField name="occurredAt" label="实际支出时间（含时区，选填）" />
           </>}
           <label className="field"><span>凭证引用</span><input name="evidenceRef" maxLength={120} required /></label>
           <DateField name="eta" label="预计交付时间（含时区）" required />
@@ -185,13 +186,14 @@ export function AdditionalExpenseForm({ id, attemptId, simulated }: { id: string
   return <details><summary>{simulated ? "补登记模拟支出" : "补登记已发生的支出"}</summary>
     <ActionForm endpoint={url(true, id, "procurement")} label="保存异常支出"
       values={(form) => ({ action: "expense", attemptId, externalOrderRef: text(form, "externalOrderRef"),
-        actualCostCents: Number(text(form, "actualCostCents")), evidenceRef: text(form, "evidenceRef"), attested: form.has("attested") })}>
+        actualCostCents: Number(text(form, "actualCostCents")), evidenceRef: text(form, "evidenceRef"), occurredAt: text(form, "occurredAt"), attested: form.has("attested") })}>
       <div className="admin-field-grid">
         <label className="field"><span>额外供应商流水号</span><input name="externalOrderRef" required maxLength={120} /></label>
         <label className="field"><span>{simulated ? "模拟支出（人民币分）" : "实际支出（人民币分）"}</span>
           <input name="actualCostCents" type="number" min="0" max="2147483647" step="1" required /></label>
         <label className="field"><span>支出凭证引用</span><input name="evidenceRef" required maxLength={120} /></label>
       </div>
+      <DateField name="occurredAt" label="实际支出时间（含时区，选填）" />
       <label className="admin-check-row"><input type="checkbox" name="attested" required />
         <span>{simulated ? "该记录仅用于开发模拟" : "已核对独立流水和实际支出凭证"}</span></label>
     </ActionForm>

@@ -15,7 +15,7 @@ export const fulfillmentOrder = {
   paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
   payments: { where: { status: "SUCCEEDED" }, select: {
     id: true, provider: true, verifiedAt: true, currency: true, receivedCents: true,
-    receipt: { select: { id: true, provider: true, merchantRef: true, externalRef: true, amountCents: true, currencyCode: true, firstEvent: { select: { orderId: true, outcome: true } } } },
+    receipt: { select: { id: true, provider: true, merchantRef: true, externalRef: true, amountCents: true, currencyCode: true, receivedAt: true, firstEvent: { select: { orderId: true, outcome: true } } } },
   } },
 } satisfies Prisma.OrderSelect;
 export type FulfillmentOrder = Prisma.OrderGetPayload<{ select: typeof fulfillmentOrder }>;

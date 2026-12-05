@@ -10,9 +10,9 @@ export const procurementInput = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("unknown"), attemptId: orderReference, reason: optionalText.unwrap() }),
   z.strictObject({ action: z.literal("failed"), attemptId: orderReference, reason: optionalText.unwrap(), evidenceRef: opaqueRef, attested: z.literal(true) }),
   z.strictObject({ action: z.literal("expense"), attemptId: orderReference, actualCostCents: z.number().int().min(0).max(2_147_483_647),
-    externalOrderRef: opaqueRef, evidenceRef: opaqueRef, attested: z.literal(true) }),
+    externalOrderRef: opaqueRef, evidenceRef: opaqueRef, occurredAt: date.optional(), attested: z.literal(true) }),
   z.strictObject({ action: z.literal("confirm"), attemptId: orderReference, actualCostCents: z.number().int().min(0).max(2_147_483_647).optional(),
-    externalOrderRef: opaqueRef.optional(), evidenceRef: opaqueRef, eta: date, attested: z.literal(true) }),
+    externalOrderRef: opaqueRef.optional(), evidenceRef: opaqueRef, eta: date, occurredAt: date.optional(), attested: z.literal(true) }),
 ]);
 export type ProcurementInput = z.infer<typeof procurementInput>;
 

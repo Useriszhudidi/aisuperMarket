@@ -22,7 +22,7 @@ export async function recordSupplierRecovery(actorId: string, spendId: string, i
     const spend = await tx.procurementSpend.findUniqueOrThrow({ where: { id: spendId } });
     if (spend.simulated !== payment.simulated) throw new HttpError(409, "采购支出来源不匹配。");
     const key = { supplierId: spend.supplierId, externalRef: input.externalRef, simulated: spend.simulated };
-    const receivedAt = recordTime(input.occurredAt, spend.createdAt);
+    const receivedAt = recordTime(input.occurredAt, spend.occurredAt ?? spend.createdAt);
     const existing = await tx.supplierRecovery.findUnique({ where: { supplierId_externalRef_simulated: key } });
     if (existing) {
       if (existing.spendId !== spendId || existing.amountCents !== input.amountCents || existing.evidenceRef !== input.evidenceRef ||

@@ -59,7 +59,7 @@ export async function procurementDetail(id: string) {
       refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } } } },
     payment: { select: { provider: true, verifiedAt: true } },
     spends: { orderBy: { createdAt: "asc" }, select: {
-      id: true, amountCents: true, externalOrderRef: true, evidenceRef: true, simulated: true, exception: true, createdAt: true,
+      id: true, amountCents: true, externalOrderRef: true, evidenceRef: true, simulated: true, exception: true, occurredAt: true, createdAt: true,
       actor: { select: { name: true } },
     } },
     attempts: { orderBy: { createdAt: "desc" }, select: {

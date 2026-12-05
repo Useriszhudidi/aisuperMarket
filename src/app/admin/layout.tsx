@@ -15,7 +15,10 @@ async function Workspace({ children }: { children: ReactNode }) {
   const { role } = await requireStaff();
   const operations = canManageCatalog(role);
   const groups: NavGroup[] = [
-    { label: "经营总览", items: [{ href: "/admin", label: "工作台" }] },
+    { label: "经营总览", items: [
+      { href: "/admin", label: "工作台" }, ...(operations ? [{ href: "/admin/analytics", label: "经营分析" }] : []),
+      { href: "/admin/reports", label: "报表中心" },
+    ] },
     { label: "客户与销售", items: operations ? [
       { href: "/admin/customers", label: "客户管理" }, { href: "/admin/demands", label: "需求管理" }, { href: "/admin/quotes", label: "报价管理" },
     ] : [] },
@@ -29,7 +32,9 @@ async function Workspace({ children }: { children: ReactNode }) {
       ...(operations ? [{ href: "/admin/deliveries", label: "交付管理" }] : []), { href: "/admin/support", label: "售后管理" },
     ] },
     { label: "财务管理", items: [
-      ...(canViewPayments(role) ? [{ href: "/admin/payments", label: "支付管理" }] : []), { href: "/admin/refunds", label: "退款管理" },
+      ...(canViewPayments(role) ? [{ href: "/admin/payments", label: "支付管理" }, { href: "/admin/finance", label: "财务报表" },
+        { href: "/admin/finance/orders", label: "订单财务" }, { href: "/admin/finance/reconciliation", label: "异常核查" }] : []),
+      { href: "/admin/refunds", label: "退款管理" },
     ] },
     { label: "系统管理", items: canManageUsers(role) ? [{ href: "/admin/users", label: "账号管理" }] : [] },
   ].filter(({ items }) => items.length);

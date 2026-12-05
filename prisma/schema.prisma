@@ -521,6 +521,7 @@ model PaymentReceipt {
   createdAt    DateTime   @default(now())
 
   @@unique([provider, externalRef])
+  @@index([receivedAt])
 }
 
 model PaymentException {
@@ -820,6 +821,7 @@ model RefundTransfer {
 
   @@unique([provider, merchantRef, externalRef])
   @@index([refundId, credited])
+  @@index([occurredAt])
 }
 
 // Isolated channel state. Access requires an enabled non-production mock provider.
@@ -860,6 +862,7 @@ model SupplierRecovery {
 
   @@unique([supplierId, externalRef, simulated])
   @@index([spendId])
+  @@index([receivedAt])
 }
 
 enum PaymentFeeKind {
@@ -885,6 +888,7 @@ model PaymentFeeEntry {
 
   @@unique([provider, merchantRef, externalRef, kind])
   @@index([receiptId, kind])
+  @@index([occurredAt])
 }
 
 model ProcurementSpend {
@@ -903,11 +907,14 @@ model ProcurementSpend {
   simulated        Boolean
   exception        Boolean @default(false)
   recoveries       SupplierRecovery[]
+  occurredAt       DateTime?
   createdAt        DateTime @default(now())
 
   @@unique([supplierId, externalOrderRef, simulated])
   @@index([procurementId, exception, createdAt])
   @@index([attemptId])
+  @@index([occurredAt])
+  @@index([createdAt])
 }
 
 enum DemandSource {
@@ -970,6 +977,7 @@ model GuideDemand {
   @@index([buyerId, createdAt])
   @@index([status, updatedAt])
   @@index([assigneeId, updatedAt])
+  @@index([createdAt])
 }
 
 model DemandEvent {

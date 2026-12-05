@@ -9,12 +9,13 @@ export type NavGroup = { label: string; items: { href: string; label: string }[]
 
 function Menu({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const isCurrent = (href: string) => pathname === href || (href !== "/admin" && pathname.startsWith(href + "/"));
+  const active = groups.flatMap(({ items }) => items.map(({ href }) => href)).filter((href) =>
+    pathname === href || (href !== "/admin" && pathname.startsWith(href + "/"))).sort((a, b) => b.length - a.length)[0];
   return <nav aria-label="后台导航">
     {groups.map(({ label, items }) => <details key={label} open>
       <summary>{label}</summary>
       {items.map(({ href, label }) => <Link key={href} href={href} onClick={onNavigate}
-        aria-current={isCurrent(href) ? "page" : undefined}>{label}</Link>)}
+        aria-current={active === href ? "page" : undefined}>{label}</Link>)}
     </details>)}
   </nav>;
 }

@@ -45,6 +45,10 @@ export async function updateProcurement(actorId: string, orderId: string, input:
     const attempt = await tx.procurementAttempt.findUnique({ where: { id: input.attemptId, procurementId: procurement.id } });
     if (!attempt) throw new HttpError(404, "采购操作不存在。");
     if (role !== "ADMIN" && attempt.operatorId !== actorId) throw new HttpError(403, "仅领取人或管理员可更新此采购操作。");
+    const expenseDate = (input.action === "confirm" || input.action === "expense") && input.occurredAt ? new Date(input.occurredAt) : null;
+    if (expenseDate && (attempt.selfFulfilled || expenseDate > now || expenseDate < (payment.receipt?.receivedAt ?? order.createdAt))) {
+      throw new HttpError(400, "实际支出时间须介于可信收款和现在之间。");
+    }
     if (input.action === "expense") {
       if (attempt.selfFulfilled || attempt.status === "STARTED" || attempt.status === "UNKNOWN") {
         throw new HttpError(409, "该操作的支出请通过原采购结果核验登记。");
@@ -54,14 +58,15 @@ export async function updateProcurement(actorId: string, orderId: string, input:
       };
       const existing = await tx.procurementSpend.findUnique({ where: { supplierId_externalOrderRef_simulated: key } });
       if (existing) {
-        if (existing.attemptId === attempt.id && existing.amountCents === input.actualCostCents && existing.evidenceRef === input.evidenceRef) {
+        if (existing.attemptId === attempt.id && existing.amountCents === input.actualCostCents && existing.evidenceRef === input.evidenceRef &&
+            existing.occurredAt?.getTime() === expenseDate?.getTime()) {
           return { status: procurement.status, attemptId: attempt.id, replayed: true };
         }
         throw new HttpError(409, "该供应商外部流水已登记，请核查原记录。");
       }
       const expense = await tx.procurementSpend.create({ data: {
         ...key, procurementId: procurement.id, attemptId: attempt.id, actorId,
-        amountCents: input.actualCostCents, evidenceRef: input.evidenceRef, exception: true,
+        amountCents: input.actualCostCents, evidenceRef: input.evidenceRef, occurredAt: expenseDate, exception: true,
       } });
       await audit(tx, actorId, "procurement", procurement.id, "RECORD_ADDITIONAL_EXPENSE", { attemptId: attempt.id, expenseId: expense.id });
       return { status: "ON_HOLD" as const, attemptId: attempt.id };
@@ -75,6 +80,11 @@ export async function updateProcurement(actorId: string, orderId: string, input:
     if (input.action === "confirm" && (attempt.status === "PURCHASED" || attempt.status === "SPEND_EXCEPTION") &&
       attempt.actualCostCents === (input.actualCostCents ?? null) && attempt.externalOrderRef === (input.externalOrderRef ?? null) &&
       attempt.evidenceRef === input.evidenceRef && attempt.eta?.getTime() === new Date(input.eta).getTime()) {
+      const recorded = input.externalOrderRef ? await tx.procurementSpend.findUnique({
+        where: { supplierId_externalOrderRef_simulated: { supplierId: attempt.supplierId, externalOrderRef: input.externalOrderRef, simulated: payment.simulated } },
+        select: { occurredAt: true },
+      }) : null;
+      if (recorded?.occurredAt?.getTime() !== expenseDate?.getTime()) throw new HttpError(409, "原支出时间已登记，请核对流水。");
       return { status: procurement.status, attemptId: attempt.id, replayed: true };
     }
     if (procurement.status !== "PROCESSING" || !["STARTED", "UNKNOWN"].includes(attempt.status)) {
@@ -115,7 +125,7 @@ export async function updateProcurement(actorId: string, orderId: string, input:
       await tx.procurementSpend.create({ data: {
         procurementId: procurement.id, attemptId: attempt.id, supplierId: attempt.supplierId,
         actorId, simulated: payment.simulated, amountCents: input.actualCostCents,
-        externalOrderRef: input.externalOrderRef, evidenceRef: input.evidenceRef, exception: Boolean(reason),
+        externalOrderRef: input.externalOrderRef, evidenceRef: input.evidenceRef, occurredAt: expenseDate, exception: Boolean(reason),
       } });
     }
     await tx.procurement.update({ where: { id: procurement.id }, data: {
