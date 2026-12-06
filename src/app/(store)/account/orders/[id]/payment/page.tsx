@@ -46,14 +46,15 @@ async function PaymentResult({ params }: { params: Promise<{ id: string }> }) {
   return <div className="wrap page-space">
     <TextLink href={`/account/orders/${order.id}`}>返回订单详情</TextLink>
     <header className="page-heading"><h1>付款结果</h1><p>{order.item.productName} · {order.item.skuName}</p></header>
-    <section className="form-panel auth-panel">
-      <h2>核验状态</h2>
-      <OrderStatusLabel state={qr ? "AWAITING_PAYMENT" : order.state} />
-      {(order.simulated || (weChatCheckoutOpen && weChatConfig?.isolated)) && <PreviewNote>{native || (weChatCheckoutOpen && weChatConfig?.isolated) ? "隔离验收 · 无真实资金交易。" : "开发模拟 · 无实际收款。"}</PreviewNote>}
-      <p className="admin-count">{qr ? "请用微信扫一扫完成付款。" : native?.cancelling && waiting ? "正在核验微信关单结果，请勿付款。" : descriptions[order.state]}</p>
-      <dl className="summary-list payment-summary"><div><dt>订单总额</dt><dd>{orderMoney(order.totalCents)} CNY</dd></div>
-        <div><dt>订单号</dt><dd className="break-all">{order.number}</dd></div>
+    <section className="form-panel payment-panel" aria-labelledby="payment-amount">
+      <div className="transaction-highlight">
+        <div><h2 id="payment-amount">订单总额</h2><p className="order-total">{orderMoney(order.totalCents)} <span className="field-hint">CNY</span></p></div>
+      </div>
+      <dl className="summary-list payment-summary">
         <div><dt>付款截止时间</dt><dd>{orderDate(native?.expiresAt ?? order.expiresAt)}</dd></div>
+        <div><dt>订单号</dt><dd className="transaction-number">{order.number}</dd></div>
+        {(native || weChatCheckoutOpen) && <div><dt>支付渠道</dt><dd>微信支付 · 扫码</dd></div>}
+        {mockPaymentEnabled && <div><dt>支付渠道</dt><dd>开发模拟</dd></div>}
         {manualChannel && order.state === "AWAITING_PAYMENT" && <>
           <div><dt>收款主体</dt><dd>{manualChannel.entity}</dd></div>
           <div><dt>正式渠道</dt><dd>{manualChannelLabels[manualChannel.channel]}</dd></div>
@@ -61,6 +62,10 @@ async function PaymentResult({ params }: { params: Promise<{ id: string }> }) {
           <div><dt>订单附言</dt><dd>{order.number}</dd></div>
         </>}
       </dl>
+      <h2>核验状态</h2>
+      <OrderStatusLabel state={qr ? "AWAITING_PAYMENT" : order.state} />
+      {(order.simulated || (weChatCheckoutOpen && weChatConfig?.isolated)) && <PreviewNote>{native || (weChatCheckoutOpen && weChatConfig?.isolated) ? "隔离验收 · 无真实资金交易。" : "开发模拟 · 无实际收款。"}</PreviewNote>}
+      <p className="admin-count">{qr ? "请用微信扫一扫完成付款。" : native?.cancelling && waiting ? "正在核验微信关单结果，请勿付款。" : descriptions[order.state]}</p>
       {mockPaymentEnabled && (order.state === "AWAITING_PAYMENT" || order.state === "PAYMENT_PENDING") &&
         <MockPayButton id={order.id} checking={order.state === "PAYMENT_PENDING"} />}
       {native?.status === "CLOSED" && <PreviewNote>微信支付订单已关闭。</PreviewNote>}

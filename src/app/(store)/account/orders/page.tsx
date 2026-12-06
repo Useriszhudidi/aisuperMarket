@@ -11,7 +11,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 async function OrdersContent({ searchParams }: Props) {
   const viewer = await requireViewer();
   const list = await listOrders({ buyerId: viewer.id }, await searchParams);
-  return <div className="wrap page-space">
+  return <div className="wrap page-space customer-list-page">
     <TextLink href="/account">个人中心</TextLink>
     <header className="page-heading"><h1>我的订单</h1><p>查询订单状态和下单时确认的条款。</p></header>
     <OrderList list={list} />

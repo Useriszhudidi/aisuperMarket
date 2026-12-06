@@ -30,9 +30,11 @@ async function ProductContent({ params, searchParams }: Props) {
       <Link href="/market">全部商品</Link><Icon name="chevron" size={13} />
       <span aria-current="page">{product.name}</span></nav>
     <header className="page-heading detail-heading">
-      <Link className="category-label" href={marketUrl({ category: product.category })}>{product.categoryName}</Link>
       <h1>{product.name}</h1><p>{product.summary}</p>
-      {product.demo && <PreviewNote>开发演示 · {product.deliveryType}</PreviewNote>}
+      <div className="detail-meta">
+        <Link className="category-label" href={marketUrl({ category: product.category })}>{product.categoryName}</Link>
+        {product.demo && <PreviewNote>开发演示 · {product.deliveryType}</PreviewNote>}
+      </div>
     </header>
     <div className="detail-grid">
       <ProductOptions key={`${slug}/${initialSku}`} skus={product.skus} artwork={product.artwork}

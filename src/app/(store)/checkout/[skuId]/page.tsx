@@ -37,23 +37,23 @@ async function CheckoutContent({ params }: { params: Promise<{ skuId: string }> 
   }
 
   return <div className="wrap page-space">
-    <header className="page-heading"><h1>确认订单</h1><p>请核对商品规格、总价和交易条款。</p></header>
-    <div className="form-layout">
-      <section className="form-panel">
-        <h2>商品与交付</h2>
-        <OrderTerms item={quote.customer} />
-        <TextLink href={`/product/${quote.customer.productSlug}?sku=${quote.customer.skuId}`}>返回商品详情</TextLink>
+    <header className="page-heading"><h1>确认订单</h1></header>
+    <div className="form-layout checkout-layout">
+      <section className="form-panel checkout-terms" aria-labelledby="checkout-total">
+        <div className="transaction-highlight">
+          <div><h2 id="checkout-total">订单总价</h2><p className="order-total">{orderMoney(quote.customer.unitPriceCents)} <span className="field-hint">CNY</span></p></div>
+          <TextLink href={`/product/${quote.customer.productSlug}?sku=${quote.customer.skuId}`}>返回商品详情</TextLink>
+        </div>
+        <OrderTerms item={quote.customer} checkout />
       </section>
-      <aside className="form-aside">
-        <h2>订单总价</h2>
-        <p className="order-total">{orderMoney(quote.customer.unitPriceCents)} <span className="field-hint">CNY</span></p>
+      <section className="form-aside checkout-confirmation" aria-labelledby="checkout-confirm">
+        <h2 id="checkout-confirm">提交前确认</h2>
         {manualChannel ? <p className="field-hint">收款主体为 {manualChannel.entity}。提交订单后可查看正式收款说明。</p> :
           weChatCheckoutOpen && !quote.demo ? <><p className="field-hint">提交订单后可用微信扫码付款，请留意订单的付款截止时间。</p>
               {weChatConfig?.isolated && <PreviewNote>隔离验收 · 无真实资金交易。</PreviewNote>}</> :
-          <><PreviewNote>{quote.demo ? "开发演示 · 提交仅生成测试订单。" : "当前为本地结账验证，仅生成订单。"}</PreviewNote>
-            <p className="field-hint">提交订单不会收款，正式支付渠道暂未开放。</p></>}
+          <PreviewNote>{quote.demo ? "开发演示 · 仅生成测试订单，无实际收款。" : "本地结账验证 · 仅生成订单，正式支付暂未开放。"}</PreviewNote>}
         <CheckoutForm skuId={quote.customer.skuId} confirmation={quote.confirmation} requestId={randomUUID()} />
-      </aside>
+      </section>
     </div>
   </div>;
 }

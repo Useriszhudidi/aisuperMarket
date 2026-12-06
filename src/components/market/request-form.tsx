@@ -44,7 +44,7 @@ function unmetItems(result: GuideResult) {
 function AnalysisSummary({ result }: { result: GuideResult }) {
   const { analysis } = result;
   const names = analysis.scenarios.map((id) => scenarios.find((scene) => scene.id === id)?.name).filter(Boolean);
-  return <section className="form-panel guide-analysis"><h2>需求分析</h2>
+  return <section className="form-panel guide-analysis"><h3>需求分析</h3>
     <dl className="summary-list">
       <div><dt>场景</dt><dd>{names.length ? names.join("、") : "未指定"}</dd></div>
       <div><dt>单次预算上限</dt><dd>{analysis.budgetCents === null ? "未填写" : `¥${formatYuan(analysis.budgetCents)}`}</dd></div>
@@ -97,6 +97,8 @@ export function RequestForm({ authenticated }: { authenticated: boolean }) {
   const [error, setError] = useState("");
   const request = useRef<AbortController | undefined>(undefined);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const intentField = useRef<HTMLTextAreaElement>(null);
+  const conditions = useRef<HTMLDetailsElement>(null);
 
   const run = useCallback(async (input: GuideInput) => {
     request.current?.abort();
@@ -150,6 +152,7 @@ export function RequestForm({ authenticated }: { authenticated: boolean }) {
     const parsed = guideInput.safeParse({ intent, scenario: get("scenario"), audience: get("audience"), budgetCents,
       deliveryKind: get("deliveryKind"), restrictions: fields.getAll("restrictions") });
     if ((!parsed.success) || (budget !== undefined && budgetCents === undefined)) {
+      if (budget !== undefined && budgetCents === undefined && conditions.current) conditions.current.open = true;
       setMatch(undefined);
       setError("请填写 2 至 240 字的需求，预算请输入最多两位小数的人民币金额。");
       return;
@@ -159,37 +162,39 @@ export function RequestForm({ authenticated }: { authenticated: boolean }) {
 
   const result = match?.result;
   return <div className="request-content">
-    <div className="form-layout">
+    <div className="form-layout guide-layout">
       <form className="form-panel" aria-labelledby="need-fields" onSubmit={submit}>
         <h2 id="need-fields">描述你的需求</h2>
-        <div className="guide-examples" aria-label="示例需求">{examples.map(([label, value]) =>
-          <button key={label} type="button" className="button button-secondary"
-            onClick={() => { setIntent(value); setError(""); }}>{label}</button>)}</div>
         <label className="field"><span>你希望完成什么？</span>
-          <textarea name="intent" placeholder="例如：把会议录音整理成纪要和待办事项" maxLength={maxIntentLength}
+          <textarea ref={intentField} name="intent" placeholder="例如：把会议录音整理成纪要和待办事项" maxLength={maxIntentLength}
             minLength={2} required value={intent} aria-describedby="need-hint" onChange={(event) => { setIntent(event.target.value); setError(""); }} />
         </label>
         <p id="need-hint" className="field-hint">最多 240 字。请勿填写联系方式、证件信息或业务密钥。</p>
-        <div className="field-row guide-fields">
-          <label className="field"><span>使用场景（选填）</span><select name="scenario" defaultValue=""><option value="">按需求判断</option>
-            {scenarios.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}</select></label>
-          <label className="field"><span>用途（选填）</span><select name="audience" defaultValue=""><option value="">按需求判断</option>
-            {Object.entries(audienceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-          <label className="field"><span>单次预算上限（元，选填）</span><input type="text" inputMode="decimal" name="budget" maxLength={11} placeholder="例如：200" /></label>
-          <label className="field"><span>交付方式（选填）</span><select name="deliveryKind" defaultValue=""><option value="">不限</option>
-            {deliveryOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-        </div>
-        <fieldset className="admin-checks guide-checks"><legend>使用要求（选填）</legend>
-          <div>{Object.entries(restrictionLabels).map(([id, label]) => <label key={id} className="admin-check-row">
-            <input type="checkbox" name="restrictions" value={id} />{label}</label>)}</div>
-        </fieldset>
+        <div className="guide-examples" aria-label="示例需求">{examples.map(([label, value]) =>
+          <button key={label} type="button" className="button button-secondary"
+            onClick={() => { setIntent(value); setError(""); intentField.current?.focus(); }}>{label}</button>)}</div>
+        <details className="guide-conditions" ref={conditions}>
+          <summary>高级匹配条件 <span className="optional">选填</span></summary>
+          <div className="field-row guide-fields">
+            <label className="field"><span>使用场景（选填）</span><select name="scenario" defaultValue=""><option value="">按需求判断</option>
+              {scenarios.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}</select></label>
+            <label className="field"><span>用途（选填）</span><select name="audience" defaultValue=""><option value="">按需求判断</option>
+              {Object.entries(audienceLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+            <label className="field"><span>单次预算上限（元，选填）</span><input type="text" inputMode="decimal" name="budget" maxLength={11} placeholder="例如：200" /></label>
+            <label className="field"><span>交付方式（选填）</span><select name="deliveryKind" defaultValue=""><option value="">不限</option>
+              {deliveryOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+          </div>
+          <fieldset className="admin-checks guide-checks"><legend>使用要求（选填）</legend>
+            <div>{Object.entries(restrictionLabels).map(([id, label]) => <label key={id} className="admin-check-row">
+              <input type="checkbox" name="restrictions" value={id} />{label}</label>)}</div>
+          </fieldset>
+        </details>
         {error && <p role="alert" className="field-error">{error}</p>}
         <button type="submit" disabled={!hydrated || pending} className="button button-primary">
           <Icon name="sparkle" size={18} />{pending ? "匹配中…" : result ? "重新匹配" : "匹配商品"}
         </button>
       </form>
       <aside className="form-aside">
-        <span className="aside-icon"><Icon name="workflow" size={24} /></span>
         <h2>按真实规格匹配</h2>
         <p>预算按该规格单次购买金额比较，固定周期套餐同时展示计费周期。询价规格的价格由人工确认。</p>
         <TextLink href="/market">直接浏览商品</TextLink>
@@ -200,8 +205,8 @@ export function RequestForm({ authenticated }: { authenticated: boolean }) {
     <div className="sr-only" role="status">{pending ? "正在匹配目录商品" : result ? `匹配到 ${result.picks.length} 件商品。` : ""}</div>
     {pending && <div className="request-results" aria-label="正在匹配"><CatalogLoading /></div>}
     {!pending && match && result && <section className="request-results" aria-labelledby="request-results-heading">
-      <AnalysisSummary result={result} />
       <div className="section-heading"><h2 id="request-results-heading" ref={resultsHeading} tabIndex={-1}>匹配结果</h2></div>
+      <AnalysisSummary result={result} />
       {result.picks.length ? <>
         <div className="product-grid guide-product-grid">{result.picks.map(({ product, sku, evidence }) =>
           <ProductCard key={product.slug} product={product} matchedSkuId={sku.id} details={<div className="guide-card-details">
@@ -213,7 +218,10 @@ export function RequestForm({ authenticated }: { authenticated: boolean }) {
         {result.unmet.length > 0 && <div className="guide-unmet"><h3>未满足的条件</h3><ul>{unmetItems(result)}</ul></div>}
       </> : <div className="guide-empty">
         <StatePanel title="暂未匹配到商品" description="可以补充需求后重新匹配，或整理一份定制需求。"
-          action={<Link href="/enterprise?type=guide" className="button button-secondary">进入定制需求</Link>} />
+          action={<div className="button-row">
+            <button type="button" className="button button-secondary" onClick={() => { if (conditions.current) conditions.current.open = true; intentField.current?.focus(); }}>补充匹配条件</button>
+            <Link href="/enterprise?type=guide" className="button button-primary">进入定制需求</Link>
+          </div>} />
         {result.unmet.length > 0 && <div className="guide-unmet"><h3>未满足的条件</h3><ul>{unmetItems(result)}</ul></div>}
         <SubmitDemand key={match.revision} input={result.analysis.audience === "business" ? { ...match.input, audience: "business" } : match.input}
           authenticated={authenticated} />

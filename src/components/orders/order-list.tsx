@@ -26,7 +26,15 @@ export function OrderList({ list, staff = false }: { list: Awaited<ReturnType<ty
         </select></>} />
     </div>
     <p className="admin-count">共 {list.total} 笔订单</p>
-    {list.rows.length ? <div className="admin-table-scroll" role="region" aria-label="订单列表" tabIndex={0}>
+    {list.rows.length ? <>
+      {!staff && <ul className="customer-records" aria-label="订单列表">{list.rows.map((order) => <li key={order.id}>
+        <div className="customer-record-summary"><OrderStatusLabel state={order.state} /><strong>{orderMoney(order.totalCents)}</strong></div>
+        <p><strong>{order.item?.productName}</strong>{order.item && <> · {order.item.skuName}</>}</p>
+        <p className="field-hint transaction-number">{order.number}</p>
+        <p className="field-hint">下单时间 {orderDate(order.createdAt)}</p>
+        <TextLink href={`${base}/${order.id}`}>查看详情<span className="sr-only">：{order.number}</span></TextLink>
+      </li>)}</ul>}
+      <div className={`admin-table-scroll${staff ? "" : " customer-record-table"}`} role="region" aria-label="订单列表" tabIndex={0}>
       <table className="admin-table">
         <thead><tr><th scope="col">订单号 / 商品</th>{staff && <th scope="col">客户</th>}
           <th scope="col">总价</th><th scope="col">状态</th><th scope="col">下单时间</th><th scope="col">操作</th></tr></thead>
@@ -39,7 +47,8 @@ export function OrderList({ list, staff = false }: { list: Awaited<ReturnType<ty
           <td><Link className="text-link" href={staff ? `${base}?id=${order.id}` : `${base}/${order.id}`}>查看详情</Link></td>
         </tr>)}</tbody>
       </table>
-    </div> : <StatePanel title={list.q || list.state ? "没有符合条件的订单" : "暂无订单"}
+      </div>
+    </> : <StatePanel title={list.q || list.state ? "没有符合条件的订单" : "暂无订单"}
       description={list.q || list.state ? "可以修改关键词或调整状态筛选。" : "订单创建后会显示在这里。"}
       action={list.q || list.state ? <TextLink href={base}>清除筛选</TextLink> : !staff ? <TextLink href="/market">浏览商品</TextLink> : undefined} />}
     <Pagination page={list.page} pages={list.pages} href={href} />

@@ -6,9 +6,13 @@ import type { Artwork, Product } from "@/lib/catalog/types";
 import { Icon } from "./icon";
 import { Price } from "./ui";
 
-export function ProductArtwork({ art, coverUrl }: { art: Artwork; coverUrl?: string }) {
-  return <div className={`product-art art-${art}`} aria-hidden="true">{coverUrl &&
-    <Image src={coverUrl} alt="" fill sizes="(max-width: 680px) 50vw, 30vw" referrerPolicy="no-referrer" unoptimized />}</div>;
+export function ProductArtwork({ art, coverUrl, sizes = "(max-width: 768px) 50vw, 33vw" }: {
+  art: Artwork; coverUrl?: string; sizes?: string;
+}) {
+  return <div className={`product-art${coverUrl ? "" : ` art-${art}`}`}>
+    {coverUrl ? <Image src={coverUrl} alt="" fill sizes={sizes} referrerPolicy="no-referrer" unoptimized />
+      : <span className="art-caption">类别概念图</span>}
+  </div>;
 }
 
 export function ProductCard({ product, quoteOnly = false, matchedSkuId, details }: {
@@ -21,12 +25,13 @@ export function ProductCard({ product, quoteOnly = false, matchedSkuId, details 
   const multiplePrices = !matchedSku && product.skus.filter((sku) => sku.price.mode === "fixed").length > 1;
 
   return <article className="product-card">
-    <ProductArtwork art={product.artwork} coverUrl={product.coverUrl} />
+    <ProductArtwork art={product.artwork} coverUrl={product.coverUrl}
+      sizes={details ? "(max-width: 680px) 100vw, 33vw" : undefined} />
     <div className="product-copy">
-      <p className="product-meta">{product.categoryName}<span aria-hidden="true">·</span>{matchedSku?.deliveryLabel ?? product.deliveryType}
-        {product.demo && <span className="demo-label">演示</span>}</p>
       <h3>{product.name}</h3>
       <p className="product-summary">{product.summary}</p>
+      <p className="product-meta"><span>{product.categoryName}</span><span>{matchedSku?.deliveryLabel ?? product.deliveryType}</span>
+        {product.demo && <span className="demo-label">演示</span>}</p>
       {details}
       <div className="product-bottom"><Price price={price} from={multiplePrices} />
         <Link className="product-link card-action" href={detail}>查看详情<span className="sr-only">：{product.name}</span>

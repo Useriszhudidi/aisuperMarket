@@ -22,9 +22,9 @@ export function Search({ id, name = "q", label, defaultValue = "", extra, action
 }
 
 export function Price({ price, from = false }: { price?: SkuPrice; from?: boolean }) {
-  if (price?.mode !== "fixed") return <span className="price quote">获取报价</span>;
+  if (price?.mode !== "fixed") return <span className="price quote">需报价</span>;
 
-  return <span className="price"><span className="currency">¥</span>{formatYuan(price.cents)}
+  return <span className="price"><span className="amount"><span className="currency">¥</span>{formatYuan(price.cents)}</span>
     <span className="billing"> / {price.billing}{from ? "起" : ""}</span></span>;
 }
 

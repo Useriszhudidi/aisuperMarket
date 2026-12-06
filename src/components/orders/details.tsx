@@ -19,11 +19,11 @@ type Item = {
   acceptanceCriteria?: string | null; delivery: string; timing: string; limits: string; refundTerms: string; refundPolicyVersion: string;
 };
 
-export function OrderTerms({ item }: { item: Item }) {
+export function OrderTerms({ item, checkout = false }: { item: Item; checkout?: boolean }) {
   return <dl className="summary-list">
     <div><dt>商品</dt><dd>{item.productName}</dd></div>
-    <div><dt>规格</dt><dd>{item.skuName}</dd></div>
-    <div><dt>数量</dt><dd>{item.quantity}</dd></div>
+    <div><dt>{checkout ? "规格与数量" : "规格"}</dt><dd>{item.skuName}{checkout && ` × ${item.quantity}`}</dd></div>
+    {!checkout && <div><dt>数量</dt><dd>{item.quantity}</dd></div>}
     <div><dt>计费</dt><dd>{item.billingLabel}{item.billingKind === "FIXED_PERIOD" ? " · 固定周期预付，到期不自动续订" : ""}</dd></div>
     <div><dt>交付内容</dt><dd>{item.delivery}</dd></div>
     <div><dt>预计时效</dt><dd>{item.timing}</dd></div>

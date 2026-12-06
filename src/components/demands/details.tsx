@@ -45,11 +45,12 @@ export function DemandList({ result, staff }: { result: Awaited<ReturnType<typeo
   </div>;
 }
 
-function DemandSummary({ demand }: { demand: CustomerDemand | StaffDemand }) {
+function DemandSummary({ demand, customer = false }: { demand: CustomerDemand | StaffDemand; customer?: boolean }) {
   return <section className="form-panel"><h2>需求信息</h2><p className="aftercare-thread">{demand.description}</p>
     <dl className="summary-list">
+      {customer && <div><dt>当前进度</dt><dd>{demandStatuses[demand.status]}</dd></div>}
       <div><dt>来源</dt><dd>{demandSources[demand.source]}</dd></div>
-      <div><dt>处理状态</dt><dd>{demandStatuses[demand.status]}</dd></div>
+      {!customer && <div><dt>处理状态</dt><dd>{demandStatuses[demand.status]}</dd></div>}
       {demand.inquirySku && <div><dt>询价规格</dt><dd>{demand.inquirySku.product.name} · {demand.inquirySku.name}</dd></div>}
       {demand.scenario && <div><dt>使用场景</dt><dd>{scenarios.find(({ id }) => id === demand.scenario)?.name ?? demand.scenario}</dd></div>}
       {demand.deliveryKind && <div><dt>交付类型</dt><dd>{deliveryOptions.find(([id]) => id === demand.deliveryKind)?.[1]}</dd></div>}
@@ -88,7 +89,7 @@ export function CustomerDemandView({ demand }: { demand: CustomerDemand }) {
   const endpoint = `/api/demands/${demand.id}/action`;
   const versions = demand.quote?.versions ?? [];
   return <div className="fulfillment-stack">
-    <DemandSummary demand={demand} />
+    <DemandSummary demand={demand} customer />
     {!demand.confirmedAt && demand.status !== "CLOSED" && <section className="form-panel"><h2>确认人工线索</h2>
       <p>运营已将这条需求关联到你的账户。核对描述后确认，运营才能为你发送报价。</p>
       <DemandActionForm endpoint={endpoint} values={{ action: "confirm" }} label="确认这条需求">
@@ -111,16 +112,18 @@ export function CustomerDemandView({ demand }: { demand: CustomerDemand }) {
   </div>;
 }
 
-function QuoteTerms({ quote }: { quote: Quote }) {
+function QuoteTerms({ quote, summarized = false }: { quote: Quote; summarized?: boolean }) {
   return <dl className="summary-list">
-    <div><dt>报价版本</dt><dd>第 {quote.number} 版 · {quoteStatuses[quoteState(quote.status, quote.expiresAt)]}</dd></div>
-    <div><dt>销售金额</dt><dd>{orderMoney(quote.amountCents)}</dd></div>
+    {!summarized && <>
+      <div><dt>报价版本</dt><dd>第 {quote.number} 版 · {quoteStatuses[quoteState(quote.status, quote.expiresAt)]}</dd></div>
+      <div><dt>销售金额</dt><dd>{orderMoney(quote.amountCents)}</dd></div>
+    </>}
     <div><dt>交付范围</dt><dd className="aftercare-thread">{quote.scope}</dd></div>
     <div><dt>交付周期</dt><dd>{quote.timing}</dd></div>
     <div><dt>验收标准</dt><dd className="aftercare-thread">{quote.acceptanceCriteria}</dd></div>
     <div><dt>使用限制</dt><dd className="aftercare-thread">{quote.limits}</dd></div>
     <div><dt>退款条款</dt><dd className="aftercare-thread">{quote.refundTerms}（版本 {quote.refundPolicyVersion}）</dd></div>
-    <div><dt>报价截止时间</dt><dd>{orderDate(quote.expiresAt)}</dd></div>
+    {!summarized && <div><dt>报价截止时间</dt><dd>{orderDate(quote.expiresAt)}</dd></div>}
     {quote.sentAt && <div><dt>发送时间</dt><dd>{orderDate(quote.sentAt)}</dd></div>}
     {quote.acceptedAt && <div><dt>接受时间</dt><dd>{orderDate(quote.acceptedAt)}</dd></div>}
   </dl>;
@@ -128,9 +131,15 @@ function QuoteTerms({ quote }: { quote: Quote }) {
 
 export function CustomerQuoteView({ quote, checkout }: { quote: CustomerQuote; checkout: boolean }) {
   const status = quote.status;
-  return <section className="form-panel"><h2>{quote.title}</h2>
-    <QuoteTerms quote={quote} />
+  return <section className="form-panel customer-quote"><h2>{quote.title}</h2>
+    <div className="transaction-highlight">
+      <div><p className="field-hint">销售金额</p><p className="order-total">{orderMoney(quote.amountCents)}</p></div>
+      <div><p className="field-hint">第 {quote.number} 版 · {quoteStatuses[status]}</p>
+        <p>报价截止时间 <time dateTime={quote.expiresAt.toISOString()}>{orderDate(quote.expiresAt)}</time></p></div>
+    </div>
+    <QuoteTerms quote={quote} summarized />
     <Conversion order={quote.order} />
+    {status !== "SENT" && !quote.order && <PreviewNote>此版本仅供查阅，当前无法接受。</PreviewNote>}
     {status === "SENT" && <>
       {checkout && quote.confirmation ? <DemandActionForm endpoint={`/api/quotes/${quote.id}/accept`} label="接受报价并创建订单" primary next="/account/orders"
         values={{ confirmation: quote.confirmation, accepted: true }}>

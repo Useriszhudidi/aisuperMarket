@@ -55,7 +55,7 @@ export function Header({ accountLink }: { accountLink: ReactNode }) {
       <a href="#main-content" className="skip-link">跳到主要内容</a>
       <Brand />
       <nav className="desktop-nav" aria-label="主导航"><SiteNavigation /></nav>
-      <div className="header-search"><Search id="global-search" /></div>
+      <div className="header-search"><Search id="global-search" placeholder="搜索全站商品" /></div>
       <div className="desktop-actions"><AccountActions accountLink={accountLink} /></div>
       <div className="mobile-menu">
         <MarketDialog title="商城导航" drawer triggerClass="icon-button menu-button"

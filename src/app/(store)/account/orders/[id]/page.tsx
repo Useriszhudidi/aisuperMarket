@@ -23,21 +23,20 @@ async function OrderContent({ params }: { params: Promise<{ id: string }> }) {
 
   return <div className="wrap page-space">
     <TextLink href="/account/orders">返回我的订单</TextLink>
-    <header className="page-heading"><h1>订单详情</h1><p>{order.number}</p></header>
-    <div className="form-layout">
-      <div className="fulfillment-stack">
-        <OrderFulfillment buyerId={viewer.id} id={order.id} />
-        <section className="form-panel"><h2>下单时确认的条款</h2><OrderTerms item={order.item} /></section>
+    <header className="page-heading"><h1>订单详情</h1><p className="transaction-number">{order.number}</p></header>
+    <section className="form-panel order-overview" aria-labelledby="order-status">
+      <div className="transaction-highlight">
+        <div><h2 id="order-status">订单状态</h2><OrderStatusLabel state={order.state} /></div>
+        <div><p className="field-hint">订单总价</p><p className="order-total">{orderMoney(order.totalCents)} <span className="field-hint">CNY</span></p></div>
       </div>
-      <aside className="form-aside">
-        <h2>订单状态</h2><OrderStatusLabel state={order.state} />
-        {order.simulated && <PreviewNote>开发模拟 · 无实际收款。</PreviewNote>}
-        <dl className="summary-list">
-          <div><dt>订单总价</dt><dd>{orderMoney(order.totalCents)} CNY</dd></div>
-          <div><dt>创建时间</dt><dd>{orderDate(order.createdAt)}</dd></div>
-          <div><dt>付款截止时间</dt><dd>{orderDate(order.expiresAt)}</dd></div>
-          {order.cancelledAt && <div><dt>取消时间</dt><dd>{orderDate(order.cancelledAt)}</dd></div>}
-        </dl>
+      {order.simulated && <PreviewNote>开发模拟 · 无实际收款。</PreviewNote>}
+      <p className="order-product">{order.item.productName} · {order.item.skuName}</p>
+      <dl className="summary-list order-dates">
+        <div><dt>创建时间</dt><dd>{orderDate(order.createdAt)}</dd></div>
+        <div><dt>付款截止时间</dt><dd>{orderDate(order.expiresAt)}</dd></div>
+        {order.cancelledAt && <div><dt>取消时间</dt><dd>{orderDate(order.cancelledAt)}</dd></div>}
+      </dl>
+      <div className="customer-actions">
         {order.state === "AWAITING_PAYMENT" && !mockPaymentEnabled && !manualChannel && !weChatCheckoutOpen && <PreviewNote>正式支付暂未开放。</PreviewNote>}
         {mockPaymentEnabled && order.state === "AWAITING_PAYMENT" && <MockPayButton id={order.id} />}
         <TextLink href={`/account/orders/${order.id}/payment`}>{order.state === "AWAITING_PAYMENT" && weChatCheckoutOpen ? "前往微信支付"
@@ -45,7 +44,11 @@ async function OrderContent({ params }: { params: Promise<{ id: string }> }) {
         <TextLink href={`/account/support?order=${order.id}#new-ticket`}>联系售后</TextLink>
         {order.weChatClosing && <PreviewNote>已申请取消，正在核验微信关单结果。</PreviewNote>}
         {order.canCancel && <div className="order-actions"><CancelOrderButton orderId={order.id} /></div>}
-      </aside>
+      </div>
+    </section>
+    <div className="fulfillment-stack">
+      <OrderFulfillment buyerId={viewer.id} id={order.id} />
+      <section className="form-panel"><h2>下单时确认的条款</h2><OrderTerms item={order.item} /></section>
     </div>
   </div>;
 }

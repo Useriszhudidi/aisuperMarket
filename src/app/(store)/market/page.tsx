@@ -63,12 +63,16 @@ async function MarketContent({ searchParams }: Props) {
   const scenario = scenarios.find(({ id }) => id === filters.scenario);
   const filterCount = Number(Boolean(category)) + Number(Boolean(scenario)) + Number(Boolean(filters.price));
   const applied = [
+    { name: filters.q || undefined, href: marketUrl({ ...filters, q: "" }) },
     { name: category?.name, href: marketUrl({ ...filters, category: "" }) },
     { name: scenario?.name, href: marketUrl({ ...filters, scenario: "" }) },
     { name: filters.price === "fixed" ? "固定价" : filters.price === "quote" ? "项目报价" : "", href: marketUrl({ ...filters, price: "" }) },
+    { name: filters.sort === "price-asc" ? "价格从低到高" : filters.sort === "price-desc" ? "价格从高到低" : "",
+      href: marketUrl({ ...filters, sort: "featured" }) },
   ];
+  const hasConditions = applied.some(({ name }) => name);
 
-  return <div className="wrap page-space">
+  return <div className="wrap page-space catalog-page">
     <nav className="breadcrumbs" aria-label="当前位置"><Link href="/">首页</Link><Icon name="chevron" size={13} />
       <span aria-current="page">全部商品</span></nav>
     <header className="page-heading">
@@ -87,7 +91,7 @@ async function MarketContent({ searchParams }: Props) {
       </aside>
       <section className="market-results" aria-labelledby="results-heading">
         <div className="results-search">
-          <Search id="catalog-search" key={`search-${marketUrl(filters)}`} defaultValue={filters.q} extra={<>
+          <Search id="catalog-search" placeholder="在当前目录中搜索" key={`search-${marketUrl(filters)}`} defaultValue={filters.q} extra={<>
             {filters.category && <input type="hidden" name="category" value={filters.category} />}
             {filters.scenario && <input type="hidden" name="scenario" value={filters.scenario} />}
             {filters.price && <input type="hidden" name="price" value={filters.price} />}
@@ -103,8 +107,9 @@ async function MarketContent({ searchParams }: Props) {
           <h2 id="results-heading">{filters.q ? <>“{filters.q}”的搜索结果</> : "商品列表"} <span>共 {products.length} 件</span></h2>
           {visibleProducts.some(({ demo }) => demo) && <PreviewNote>开发演示</PreviewNote>}
         </div>
-        {filterCount > 0 && <div className="active-filters" aria-label="已应用筛选">
-          {applied.map(({ name, href }) => name && <Link key={name} href={href} aria-label={`移除筛选：${name}`}>{name}<Icon name="close" size={14} /></Link>)}
+        {hasConditions && <div className="active-filters" aria-label="已应用筛选">
+          {applied.map(({ name, href }, index) => name && <Link key={index} href={href} aria-label={`移除筛选：${name}`}>{name}<Icon name="close" size={14} /></Link>)}
+          <TextLink href="/market">清除全部条件</TextLink>
         </div>}
         {visibleProducts.length ? <div className="product-grid market-grid">{visibleProducts.map((product) =>
           <ProductCard key={product.slug} product={product} quoteOnly={filters.price === "quote"} />)}</div>

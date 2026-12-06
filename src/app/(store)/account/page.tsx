@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { SignOut } from "@/components/market/auth-form";
 import { CatalogLoading, TextLink } from "@/components/market/ui";
@@ -11,6 +12,11 @@ async function AccountContent() {
   const account = await requireViewer();
   return <div className="wrap page-space">
     <header className="page-heading"><h1>个人中心</h1><p>账号资料和登录管理。</p></header>
+    <nav className="customer-actions account-nav" aria-label="个人中心快捷入口">
+      <Link href="/account/orders" className="button button-primary">查看我的订单</Link>
+      <Link href="/account/demands" className="button button-secondary">我的需求</Link>
+      <Link href="/account/support" className="button button-secondary">我的售后</Link>
+    </nav>
     <section className="form-panel auth-panel" aria-labelledby="profile-title">
       <h2 id="profile-title">账号资料</h2>
       <dl className="summary-list">
@@ -20,7 +26,6 @@ async function AccountContent() {
         <div><dt>账号标识</dt><dd><code>{account.id}</code></dd></div>
         <div><dt>角色</dt><dd>{roleLabels[account.role]}</dd></div>
       </dl>
-      <div className="order-actions"><TextLink href="/account/orders">查看我的订单</TextLink><TextLink href="/account/support">我的售后</TextLink><TextLink href="/account/demands">我的需求</TextLink></div>
       {canReadAdmin(account.role) && <TextLink href="/admin">前往管理后台</TextLink>}
       <SignOut />
     </section>

@@ -31,9 +31,9 @@ async function EnterpriseContent({ searchParams }: Props) {
     <nav className="breadcrumbs" aria-label="当前位置"><Link href="/">首页</Link><Icon name="chevron" size={13} />
       <span aria-current="page">{title}</span></nav>
     <header className="page-heading"><h1>{title}</h1><p>描述项目、预算和期望交付，提交后由运营评估方案。</p></header>
-    {!inquiry && <div className="order-actions"><TextLink href={personal ? "/enterprise" : "/enterprise?type=personal"}>
+    {!inquiry && <div className="customer-actions demand-actions"><TextLink href={personal ? "/enterprise" : "/enterprise?type=personal"}>
       {personal ? "填写企业定制需求" : "填写个人定制需求"}
-    </TextLink>{viewer && <TextLink href="/account/demands">我的需求</TextLink>}</div>}
+    </TextLink></div>}
     <EnterpriseForm authenticated={Boolean(viewer)} inquiry={inquiry} personal={personal} fromGuide={fromGuide} />
   </div>;
 }

@@ -54,6 +54,7 @@ test("homepage demand matches the authoritative SKU and reaches checkout", async
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await shot(page, "guide-results-390.png");
+  await page.getByText("高级匹配条件", { exact: false }).click();
   await page.getByLabel("单次预算上限（元，选填）").fill("100");
   await page.getByRole("button", { name: "重新匹配" }).click();
   await expect(page.locator(".guide-analysis").getByText("¥100", { exact: true })).toBeVisible();
@@ -78,6 +79,7 @@ test("adjusts conditions, carries an unmatched draft to customization and only s
   await page.goto("/request");
   await page.getByRole("button", { name: "整理会议纪要", exact: true }).click();
   await expect(page.getByLabel("你希望完成什么？")).toHaveValue(/会议录音/);
+  await page.getByText("高级匹配条件", { exact: false }).click();
   await page.getByLabel("单次预算上限（元，选填）").fill("0");
   await page.getByRole("button", { name: "匹配商品" }).click();
   await expect(page.getByRole("heading", { name: "暂未匹配到商品" })).toBeVisible();
@@ -96,6 +98,7 @@ test("adjusts conditions, carries an unmatched draft to customization and only s
   await login(page);
   await expect(page.getByRole("heading", { name: "AI 需求导购", exact: true })).toBeVisible();
   await page.getByLabel("你希望完成什么？").fill("个人使用的火星土壤采样机器人");
+  await page.getByText("高级匹配条件", { exact: false }).click();
   await page.getByLabel("用途（选填）").selectOption("personal");
   await page.getByRole("button", { name: "匹配商品" }).click();
   await expect(page.getByRole("heading", { name: "暂未匹配到商品" })).toBeVisible();

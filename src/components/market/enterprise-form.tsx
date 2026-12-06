@@ -19,7 +19,7 @@ export function EnterpriseForm({ authenticated, inquiry, personal, fromGuide }: 
     <p className="field-hint" id="scope-hint">请勿填写客户资料、内部密钥或联系方式。</p>
     <DemandConditions />
   </>;
-  return <div className="form-layout">
+  return <div className="form-layout enterprise-layout">
     <section className="form-panel" aria-labelledby="enterprise-fields">
       <h2 id="enterprise-fields">填写项目需求</h2>
       {authenticated ? <DemandActionForm endpoint="/api/demands/new/create" label="提交定制需求" mode="customer" primary next="/account/demands"
@@ -33,13 +33,13 @@ export function EnterpriseForm({ authenticated, inquiry, personal, fromGuide }: 
     </section>
     <aside className="form-aside">
       <span className="aside-icon"><Icon name="briefcase" size={24} /></span>
-      <h2>项目评估需要的信息</h2>
-      <ul className="enterprise-checklist">
-        <li><strong>范围</strong><span>需要接入的系统、资料和团队。</span></li>
-        <li><strong>交付</strong><span>期望交付的内容、时间和实施方式。</span></li>
-        <li><strong>验收</strong><span>可以用来判断项目完成的条件。</span></li>
-      </ul>
-      <p className="field-hint">提交后可在「我的需求」查看进度和报价。</p>
+      <h2>提交后如何处理</h2>
+      <ol className="enterprise-checklist">
+        <li><strong>评估项目</strong><span>运营核对项目范围、预算与期望交付。</span></li>
+        <li><strong>发送报价</strong><span>报价列明交付内容、周期、验收与售后条款。</span></li>
+        <li><strong>查看进度</strong><span>在「我的需求」查看进展与已发送的报价。</span></li>
+      </ol>
+      {authenticated && <Link href="/account/demands" className="text-link">打开我的需求</Link>}
     </aside>
   </div>;
 }
