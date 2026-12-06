@@ -12,7 +12,7 @@ type Query = Record<string, string | string[] | undefined>;
 type SupportScope = { buyerId: string } | { staff: Role };
 const pageSize = 12;
 const source = env.NODE_ENV === "production" ? { simulated: false as const } : {};
-const receiptScope = env.NODE_ENV === "production" ? { provider: { not: "mock" } } : {};
+const receiptScope = env.NODE_ENV === "production" ? { provider: { notIn: ["mock", "wechat_test"] } } : {};
 const qValue = (query: Query) => typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
 function paging(query: Query, total: number) {
   const pages = Math.max(1, Math.ceil(total / pageSize));

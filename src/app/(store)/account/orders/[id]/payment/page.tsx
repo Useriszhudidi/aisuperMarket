@@ -8,7 +8,7 @@ import { requireViewer } from "@/lib/auth/viewer";
 import { orderReference } from "@/lib/orders/validation";
 import { findOwnedOrder } from "@/server/orders/read";
 import { manualChannel, manualChannelLabels, mockPaymentEnabled } from "@/server/payments/config";
-import { weChatCheckoutOpen } from "@/server/payments/wechat/config";
+import { weChatCheckoutOpen, weChatConfig } from "@/server/payments/wechat/config";
 import { readWeChatCheckout } from "@/server/payments/wechat/lifecycle";
 import { WeChatActions } from "@/components/payments/wechat";
 import { MockPayButton } from "@/components/payments/actions";
@@ -49,7 +49,7 @@ async function PaymentResult({ params }: { params: Promise<{ id: string }> }) {
     <section className="form-panel auth-panel">
       <h2>核验状态</h2>
       <OrderStatusLabel state={qr ? "AWAITING_PAYMENT" : order.state} />
-      {order.simulated && <PreviewNote>开发模拟 · 无实际收款。</PreviewNote>}
+      {(order.simulated || (weChatCheckoutOpen && weChatConfig?.isolated)) && <PreviewNote>{native || (weChatCheckoutOpen && weChatConfig?.isolated) ? "隔离验收 · 无真实资金交易。" : "开发模拟 · 无实际收款。"}</PreviewNote>}
       <p className="admin-count">{qr ? "请用微信扫一扫完成付款。" : native?.cancelling && waiting ? "正在核验微信关单结果，请勿付款。" : descriptions[order.state]}</p>
       <dl className="summary-list payment-summary"><div><dt>订单总额</dt><dd>{orderMoney(order.totalCents)} CNY</dd></div>
         <div><dt>订单号</dt><dd className="break-all">{order.number}</dd></div>

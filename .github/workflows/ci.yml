@@ -21,6 +21,7 @@ jobs:
       DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ai_market_stage03_test
       TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ai_market_stage03_test
       E2E_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ai_market_stage03_e2e
+      BUILD_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ai_market_stage08b_prodtest
       AUTH_BASE_URL: https://ci.example.test
     steps:
       - uses: actions/checkout@v4
@@ -34,16 +35,20 @@ jobs:
           test_secret="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
           echo "::add-mask::$test_secret"
           printf 'AUTH_SECRET=%s\n' "$test_secret" >> "$GITHUB_ENV"
-          node --input-type=module -e 'import pg from "pg"; const client = new pg.Client({ connectionString: process.env.DATABASE_URL }); await client.connect(); try { await client.query("CREATE DATABASE ai_market_stage03_e2e"); } finally { await client.end(); }'
+          node --input-type=module -e 'import pg from "pg"; const client = new pg.Client({ connectionString: process.env.DATABASE_URL }); await client.connect(); try { await client.query("CREATE DATABASE ai_market_stage03_e2e"); await client.query("CREATE DATABASE ai_market_stage08b_prodtest"); } finally { await client.end(); }'
           pnpm db:generate
           for stage_db in "$TEST_DATABASE_URL" "$E2E_DATABASE_URL"; do
             DATABASE_URL="$stage_db" pnpm db:migrate:deploy
             DATABASE_URL="$stage_db" NODE_ENV=test DEMO_SEED=1 pnpm db:seed
           done
+          DATABASE_URL="$BUILD_DATABASE_URL" pnpm db:migrate:deploy
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:integration
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
-      - run: pnpm build
+      - run: pnpm test:e2e
+        env:
+          WECHAT_E2E: "1"
+      - run: DATABASE_URL="$BUILD_DATABASE_URL" pnpm build

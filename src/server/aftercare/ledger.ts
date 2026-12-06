@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { db } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import type { abnormalInput, feeInput, financeLedgerInput } from "@/lib/aftercare/validation";
+import { env } from "@/lib/env";
 import { canManageFunds, mockPaymentEnabled } from "@/server/payments/config";
 import { audit, trustedPayment, withFulfillmentOrder, type Tx } from "@/server/fulfillment/transaction";
 
@@ -54,6 +55,7 @@ export async function recordPaymentFee(actorId: string, receiptId: string, input
       return { id: existing.id, replayed: true };
     }
     if (input.kind === "RECOVERED") {
+      if (receipt.provider === "wechat" || receipt.provider === "wechat_test") throw new HttpError(409, "微信手续费追回由渠道的实退证据核算。");
       const totals = await tx.paymentFeeEntry.groupBy({ by: ["kind"], where: { receiptId }, _sum: { amountCents: true } });
       const charged = totals.find(({ kind }) => kind === "CHARGED")?._sum.amountCents ?? 0;
       const recovered = totals.find(({ kind }) => kind === "RECOVERED")?._sum.amountCents ?? 0;
@@ -69,7 +71,7 @@ export async function recordPaymentFee(actorId: string, receiptId: string, input
 export async function recordAbnormalReview(actorId: string, receiptId: string, input: z.infer<typeof abnormalInput>) {
   const found = await db.paymentReceipt.findFirst({ where: { id: receiptId, paymentId: null, firstEvent: { outcome: "EXCEPTION" } },
     select: { id: true, provider: true, firstEvent: { select: { orderId: true } } } });
-  if (!found || (found.provider === "mock" && !mockPaymentEnabled)) throw new HttpError(404, "异常实收不存在。");
+  if (!found || (found.provider === "mock" && !mockPaymentEnabled) || (found.provider === "wechat_test" && env.NODE_ENV === "production")) throw new HttpError(404, "异常实收不存在。");
   const save = async (tx: Tx) => {
     const replay = await tx.abnormalReceiptReview.findUnique({ where: { requestKey: input.requestKey } });
     if (replay) {
@@ -95,28 +97,42 @@ const aggregateMoney = (rows: { amountCents: number }[]) => rows.length ? rows.r
 
 export function orderFinance(orderId: string, simulated = false) {
   return db.$transaction(async (tx) => {
-    const paymentFilter = simulated ? "mock" : { not: "mock" };
+    const paymentFilter = simulated ? { in: ["mock", "wechat_test"] } : { notIn: ["mock", "wechat_test"] };
     const receipt = await tx.paymentReceipt.findFirst({
       where: { firstEvent: { orderId, outcome: "VERIFIED" }, paymentId: { not: null }, provider: paymentFilter },
-      select: { id: true, amountCents: true, currencyCode: true, feeEntries: {
+      select: { id: true, provider: true, amountCents: true, currencyCode: true, firstEvent: { select: { channelAmounts: true } }, feeEntries: {
         where: { simulated }, select: { kind: true, amountCents: true },
       } },
     });
-    const [abnormalReceipts, spends, refunds] = await Promise.all([
+    const [abnormalReceipts, spends, refunds, native] = await Promise.all([
       tx.paymentReceipt.findMany({ where: { firstEvent: { orderId, outcome: "EXCEPTION" }, paymentId: null, provider: paymentFilter },
         select: { id: true, amountCents: true, currencyCode: true } }),
       tx.procurementSpend.findMany({ where: { procurement: { orderId }, simulated },
         select: { amountCents: true, recoveries: { where: { simulated }, select: { amountCents: true } } } }),
       tx.refundTransfer.findMany({ where: { refund: { orderId }, simulated }, select: { id: true, amountCents: true, currencyCode: true, credited: true } }),
+      receipt?.provider === "wechat" || receipt?.provider === "wechat_test"
+        ? tx.$queryRaw<{ fee: number | null; settled: number | null; cash: number | null }[]>`
+          SELECT w.fee, m.cents AS settled,
+            (SELECT CASE WHEN count(DISTINCT e."channelAmounts"->>'payer_refund') = 1
+              THEN min(e."channelAmounts"->>'payer_refund')::integer END
+             FROM "RefundEvent" e WHERE e."refundId"=t."refundId" AND e."channelExternalRef"=t."externalRef"
+               AND e.issue IS NULL AND e.outcome='SUCCEEDED') AS cash
+          FROM "RefundTransfer" t JOIN "Refund" r ON r.id=t."refundId"
+          LEFT JOIN "ReportWeChatRefundEvidence" w ON w.id=t.id
+          LEFT JOIN "ReportMovement" m ON m.id=t.id AND m.kind='REFUND'
+          WHERE r."orderId"=${orderId} AND t.credited AND t.simulated=${simulated}
+        ` : Promise.resolve([]),
     ]);
     return {
+      nativeRefund: native[0] ?? null,
+      paymentAmounts: receipt?.firstEvent.channelAmounts ?? null,
       payment: receipt ? { id: receipt.id, amountCents: receipt.amountCents, currencyCode: receipt.currencyCode } : null,
       abnormalReceipts, actualProcurementCents: aggregateMoney(spends),
       refundedCents: aggregateMoney(refunds.filter(({ credited }) => credited)),
       abnormalRefunds: refunds.filter(({ credited }) => !credited),
       supplierRecoveredCents: aggregateMoney(spends.flatMap(({ recoveries }) => recoveries)),
       feeChargedCents: aggregateMoney(receipt?.feeEntries.filter(({ kind }) => kind === "CHARGED") ?? []),
-      feeRecoveredCents: aggregateMoney(receipt?.feeEntries.filter(({ kind }) => kind === "RECOVERED") ?? []),
+      feeRecoveredCents: native[0]?.fee ?? aggregateMoney(receipt?.feeEntries.filter(({ kind }) => kind === "RECOVERED") ?? []),
     };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }

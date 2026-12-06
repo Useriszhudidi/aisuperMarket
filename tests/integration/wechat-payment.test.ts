@@ -21,7 +21,7 @@ const configEnv = weChatFixtureEnv();
 const setupGateway = () => {
   const settings = { ...configEnv, WECHAT_PAY_MCHID: String(randomInt(1_900_000_000, 2_000_000_000)) };
   const gateway = weChatGateway(settings, () => Date.now());
-  const provider = new WeChatPayProvider(parseWeChatConfig(settings)!, gateway.transport, () => Date.now());
+  const provider = new WeChatPayProvider(parseWeChatConfig({ ...process.env, ...settings })!, gateway.transport, () => Date.now());
   return { gateway, provider };
 };
 const getIntent = (orderId: string) => db.weChatPaymentIntent.findUniqueOrThrow({ where: { orderId } });
@@ -69,13 +69,13 @@ describe("WeChat Native transactions on isolated PostgreSQL", () => {
       await Promise.all(Array.from({ length: 10 }, () => book(provider, notification)));
     } finally { release.resolve(); }
     await query;
-    expect(await db.paymentEvent.count({ where: { orderId: order.id, provider: "wechat" } })).toBe(2);
+    expect(await db.paymentEvent.count({ where: { orderId: order.id, provider: "wechat_test" } })).toBe(2);
     vi.useRealTimers();
     expect(await db.payment.count({ where: { orderId: order.id, status: "SUCCEEDED" } })).toBe(1);
     expect(await db.paymentReceipt.count({ where: { payment: { orderId: order.id } } })).toBe(1);
     expect(await db.procurement.count({ where: { orderId: order.id } })).toBe(1);
     expect(await findOwnedOrder("not-the-buyer", order.id)).toBeNull();
-    const movement = await financeMovements("FINANCE", { basis: "cash", period: "today" }, false, new Date(Date.now() + 20_000));
+    const movement = await financeMovements("FINANCE", { basis: "cash", period: "today", scope: "DEMO" }, false, new Date(Date.now() + 20_000));
     expect(movement.rows).toEqual(expect.arrayContaining([expect.objectContaining({ number: order.number, cents: order.totalCents })]));
     const procurement = await db.procurement.findUniqueOrThrow({ where: { orderId: order.id } });
     const { id: opsId } = await db.user.create({ data: { name: "验收运营", email: `ops-${randomUUID()}@example.test`, role: "OPS" } });

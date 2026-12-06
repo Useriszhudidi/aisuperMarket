@@ -8,6 +8,7 @@ import { writeAdmin } from "@/server/admin/write";
 
 import { decideRefund, executeRefund, verifyManualRefund } from "@/server/aftercare/refunds";
 import { requestRefundReview } from "@/server/aftercare/support";
+import { confirmPurchaseFunding } from "@/server/fulfillment/funding";
 import { updateProcurement } from "@/server/fulfillment/procurement";
 import { verifyMerchantStatement } from "@/server/payments/settlement";
 import type { ManualInput } from "@/server/payments/validation";
@@ -169,6 +170,10 @@ describe("stage 03 PostgreSQL production boundaries", () => {
       orderId: order.id, orderNumber: order.number, merchantRef: "test-merchant", externalRef: `${tag}-formal`,
       state: "SUCCEEDED", amountCents: order.totalCents, currencyCode: "CNY", receivedAt: new Date().toISOString(),
       evidenceType: "BANK_STATEMENT", evidenceRef: "TEST-FORMAL-RECEIPT", attested: true,
+    });
+    await confirmPurchaseFunding(finance, order.id, {
+      bankReference: `${tag}-bank-authorization`, settlementRef: `${tag}-channel-settlement`, settledCents: order.totalCents,
+      confirmedCents: 6_000, refundReserveCents: 1_000, expiresAt: new Date(Date.now() + 300_000).toISOString(), attested: true,
     });
     const started = await updateProcurement(ops, order.id, { action: "claim", offerId: offer.id, requestId: randomUUID() });
     expect(started).toMatchObject({ status: "PROCESSING" });

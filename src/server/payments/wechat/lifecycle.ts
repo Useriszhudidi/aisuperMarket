@@ -53,7 +53,7 @@ async function saleDeadline(tx: Tx, order: Order, now: Date) {
 }
 
 function sameMerchant(intent: WeChatPaymentIntent, provider: WeChatPayProvider) {
-  return intent.merchantId === provider.config.merchantId && intent.appId === provider.config.appId;
+  return intent.isolated === Boolean(provider.config.isolated) && intent.merchantId === provider.config.merchantId && intent.appId === provider.config.appId;
 }
 
 export async function reconcileWeChatOrder(id: string, operation: Operation, provider = defaultProvider, allowNew = weChatCheckoutOpen) {
@@ -75,10 +75,10 @@ export async function reconcileWeChatOrder(id: string, operation: Operation, pro
       if (!deadline || +deadline - Date.now() < 60_000 || order.payments.some(({ status }) => status === "PENDING")) {
         throw new HttpError(409, "订单已无法发起微信支付，请确认供货或付款截止时间。");
       }
-      const payment = await tx.payment.create({ data: { orderId: id, provider: "wechat" } });
+      const payment = await tx.payment.create({ data: { orderId: id, provider: provider.name } });
       intent = await tx.weChatPaymentIntent.create({ data: {
         orderId: id, paymentId: payment.id, outTradeNo: "AM" + randomBytes(15).toString("hex"),
-        merchantId: provider.config.merchantId, appId: provider.config.appId, channelExpiresAt: deadline, nextAttemptAt: now,
+        isolated: Boolean(provider.config.isolated), merchantId: provider.config.merchantId, appId: provider.config.appId, channelExpiresAt: deadline, nextAttemptAt: now,
       } });
     }
     if (intent.status === "CAPTURED" || intent.status === "CLOSED") return null;
@@ -214,7 +214,7 @@ export async function recoverWeChatPayments(review = false, provider = defaultPr
   const now = new Date();
   const rows = await db.weChatPaymentIntent.findMany({
     where: {
-      merchantId: provider.config.merchantId, appId: provider.config.appId, status: review ? "REVIEW" : { in: [...activeStatuses] },
+      isolated: Boolean(provider.config.isolated), merchantId: provider.config.merchantId, appId: provider.config.appId, status: review ? "REVIEW" : { in: [...activeStatuses] },
       OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
       nextAttemptAt: review ? null : { lte: now },
     },

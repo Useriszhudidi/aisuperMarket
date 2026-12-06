@@ -1,3 +1,5 @@
+import { PurchaseFundingForm } from "@/components/fulfillment/funding";
+import { canManageFunds } from "@/server/payments/config";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -5,6 +7,7 @@ import { Suspense } from "react";
 import { AdminShell } from "@/components/admin/shell";
 import { AdditionalExpenseForm, ClaimForm, ProcurementResultForms, ProtectedAccess } from "@/components/fulfillment/forms";
 import { CatalogLoading, PreviewNote, TextLink } from "@/components/market/ui";
+import { yuan } from "@/lib/reporting/period";
 import { orderDate, orderMoney } from "@/components/orders/details";
 import { requireStaff } from "@/lib/auth/viewer";
 import { attemptStatusLabels, holdReasonLabels, procurementStatusLabels } from "@/lib/fulfillment/labels";
@@ -29,7 +32,9 @@ async function Task({ params }: Props) {
   const owner = writable && (viewer.role === "ADMIN" || current?.operatorId === viewer.id);
   const active = task.status === "PROCESSING" && current && ["STARTED", "UNKNOWN"].includes(current.status);
   const physical = task.order.item.deliveryKind === "PHYSICAL";
-  const simulated = task.payment.provider === "mock";
+  const simulated = ["mock","wechat_test"].includes(task.payment.provider);
+  const funds = task.order.funds[0];
+  const canFund = canManageFunds(viewer.role, viewer.id);
   const frozen = task.order.refunds.length > 0;
   const expenseReview = task.spends.some(({ exception }) => exception);
   const totalExpense = task.spends.filter(({ simulated }) => !simulated).reduce((total, spend) => total + spend.amountCents, 0);
@@ -41,7 +46,7 @@ async function Task({ params }: Props) {
     <div className="fulfillment-stack">
       <section className="form-panel">
         <h2>{task.order.item.productName} · {task.order.item.skuName}</h2>
-        {simulated && <PreviewNote>开发模拟 · 采购金额仅用于演示。</PreviewNote>}
+        {simulated && <PreviewNote>隔离验收 · 无真实资金交易。</PreviewNote>}
         <dl className="summary-list">
           <div><dt>订单号</dt><dd><Link className="text-link" href={`/admin/orders?id=${task.order.id}`}>{task.order.number}</Link></dd></div>
           <div><dt>采购状态</dt><dd>{current?.status === "UNKNOWN" ? attemptStatusLabels.UNKNOWN : procurementStatusLabels[task.status]}</dd></div>
@@ -56,6 +61,19 @@ async function Task({ params }: Props) {
         {physical && owner && !frozen && !expenseReview && (current?.status === "STARTED" || current?.status === "PURCHASED") &&
           <ProtectedAccess id={task.order.id} mode="recipient" />}
         {task.status === "PURCHASED" && writable && <TextLink href={`/admin/deliveries/${task.order.id}`}>进入商品交付</TextLink>}
+      </section>
+      <section className="form-panel">
+        <h2>采购资金控制</h2>
+        {simulated ? <PreviewNote>隔离资金仅供验收，正式采购额度为零。</PreviewNote> :
+          <dl className="summary-list">
+            <div><dt>渠道结算</dt><dd>{funds ? orderMoney(funds.settledCents) : task.channelSettledCents === null ? "待结算核验" : yuan(task.channelSettledCents)}</dd></div>
+            <div><dt>银行核验可用资金</dt><dd>{funds ? orderMoney(funds.confirmedCents) : "待确认"}</dd></div>
+            <div><dt>退款储备</dt><dd>{funds ? orderMoney(funds.refundReserveCents) : "待核验"}</dd></div>
+            <div><dt>采购预留</dt><dd>{current?.reservation ? `${orderMoney(current.reservation.amountCents)} · ${{ HELD: "已预留", SPENT: "转为支出", RELEASED: "已释放" }[current.reservation.status] ?? "待核查"}` : "暂无预留"}</dd></div>
+            {funds && <div><dt>授权有效至</dt><dd>{orderDate(funds.expiresAt)}</dd></div>}
+          </dl>}
+        {!simulated && canFund && !frozen && task.order.status === "OPEN" && ["PENDING","ON_HOLD","FAILED"].includes(task.status) &&
+          <details><summary>依据真实银行记录确认可用资金</summary><PurchaseFundingForm id={task.order.id} /></details>}
       </section>
       {canClaim && <section className="form-panel"><h2>{task.status === "FAILED" ? "受控重试" : "核查与领取"}</h2>
         <ClaimForm id={task.order.id} requestId={randomUUID()} current={task.supplierOfferId} retry={task.status === "FAILED"}

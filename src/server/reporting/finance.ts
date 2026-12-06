@@ -13,7 +13,7 @@ export type MovementKind = keyof typeof movementLabels;
 type Aggregate = { kind: MovementKind; currency: string; total: bigint; count: number };
 type Coverage = {
   orderCount: number; orderCents: bigint; awaitingCents: bigint; pendingVerification: number; pendingCostCents: bigint;
-  unknownCost: number; unknownFee: number; pendingCost: number; incompleteTime: number; complete: number; ready: number;
+  unknownCost: number; unknownSettlement: number; unknownFee: number; pendingCost: number; incompleteTime: number; complete: number; ready: number;
 };
 type Trend = { date: string; sales: bigint; refunds: bigint };
 
@@ -25,7 +25,7 @@ function summarize(totals: Aggregate[], eligibility: Coverage) {
   const recovered = cny("RECOVERY");
   const fee = cny("FEE");
   const feeRecovered = cny("FEE_RECOVERY");
-  const incomplete = !!(eligibility.unknownCost || eligibility.unknownFee || eligibility.pendingCost || eligibility.incompleteTime);
+  const incomplete = !!(eligibility.unknownCost || eligibility.unknownSettlement || eligibility.unknownFee || eligibility.pendingCost || eligibility.incompleteTime);
   return { sales, refunds, spend, recovered, fee, feeRecovered, netRevenue: sales - refunds, netSpend: spend - recovered,
     netFee: fee - feeRecovered, incomplete,
     contribution: !incomplete && eligibility.ready > 0 ? sales - refunds - (spend - recovered) - (fee - feeRecovered) : null };
@@ -38,7 +38,7 @@ export async function financeReport(role: Role, query: ReportQuery, now?: Date) 
     const totals = await tx.$queryRaw<Aggregate[]>`
       WITH ${orderCohort(range)}, ${movements(range)}
       SELECT kind, currency, SUM(cents)::bigint AS total, count(*)::int AS count
-      FROM movements WHERE occurred IS NOT NULL OR ${range.basis !== "cash"} AND kind = 'SPEND'
+      FROM movements WHERE cents IS NOT NULL AND (occurred IS NOT NULL OR ${range.basis !== "cash"} AND kind = 'SPEND')
       GROUP BY kind, currency ORDER BY kind, currency
     `;
     const [eligibility] = await tx.$queryRaw<Coverage[]>`
@@ -52,10 +52,11 @@ export async function financeReport(role: Role, query: ReportQuery, now?: Date) 
         COALESCE(SUM("estimatedCostCents") FILTER (WHERE "receiptId" IS NOT NULL AND purchased IS NOT TRUE
           AND NOT spent AND NOT refunded AND status = 'OPEN'),0)::bigint AS "pendingCostCents",
         COUNT(*) FILTER (WHERE "receiptId" IS NOT NULL AND NOT (spent OR self))::int AS "unknownCost",
-        COUNT(*) FILTER (WHERE "receiptId" IS NOT NULL AND NOT fee)::int AS "unknownFee",
+        COUNT(*) FILTER (WHERE "receiptId" IS NOT NULL AND (NOT fee OR "unknownRefundFee"))::int AS "unknownFee",
+        COUNT(*) FILTER (WHERE "receiptId" IS NOT NULL AND ("settledCents" IS NULL OR "unknownRefundSettlement"))::int AS "unknownSettlement",
         COUNT(*) FILTER (WHERE "receiptId" IS NOT NULL AND purchased IS NOT TRUE)::int AS "pendingCost",
         (SELECT COUNT(*)::int FROM movements WHERE occurred IS NULL AND (${range.basis === "cash"} OR kind <> 'SPEND')) AS "incompleteTime",
-        COUNT(*) FILTER (WHERE "receiptId" IS NOT NULL AND purchased AND (spent OR self) AND fee)::int AS complete,
+        COUNT(*) FILTER (WHERE "receiptId" IS NOT NULL AND purchased AND (spent OR self) AND fee AND "settledCents" IS NOT NULL AND NOT "unknownRefundSettlement" AND NOT "unknownRefundFee")::int AS complete,
         COUNT(*) FILTER (WHERE "receiptId" IS NOT NULL)::int AS ready
       FROM eligible
     `;
@@ -116,7 +117,7 @@ export async function financeOrders(role: Role, query: ReportQuery, exporting = 
 }
 
 export type MovementRow = { id: string; orderId: string | null; number: string | null; kind: MovementKind; currency: string;
-  cents: number; occurred: Date | null; issue: string | null; targetId: string | null; review: string | null };
+  cents: number | null; occurred: Date | null; issue: string | null; targetId: string | null; review: string | null };
 export async function financeMovements(role: Role, query: ReportQuery, exporting = false, now?: Date) {
   requireFinancialReport(role);
   const range = reportOptions(query, "cash", now);

@@ -99,10 +99,10 @@ export function RefundDecisionForm({ id, action }: { id: string; action: "approv
   </Form>;
 }
 
-export function RefundChannelButton({ id, requestKey, query, simulated, retry }: {
-  id: string; requestKey?: string; query?: boolean; simulated: boolean; retry?: boolean;
+export function RefundChannelButton({ id, requestKey, query, simulated, retry, native }: {
+  id: string; requestKey?: string; query?: boolean; simulated: boolean; retry?: boolean; native?: boolean;
 }) {
-  const label = query ? "查询模拟渠道结果" : retry ? "核验后重试退款" : simulated ? "执行模拟退款" : "登记正式退款意图";
+  const label = native ? query ? "查询原微信退款" : "提交已批准的微信退款" : query ? "查询模拟渠道结果" : retry ? "核验后重试退款" : simulated ? "执行模拟退款" : "登记正式退款意图";
   return <Form endpoint={admin(id, "refund")} label={label} input={() => query ? { action: "query" } : { action: "execute", requestKey }} />;
 }
 
@@ -143,13 +143,13 @@ export function ManualRefundForm({ id, requestKey, orderId, merchantRef, origina
   </Form>;
 }
 
-export function LedgerForm({ id, kind, simulated }: { id: string; kind: "recovery" | "fee"; simulated: boolean }) {
+export function LedgerForm({ id, kind, simulated, native }: { id: string; kind: "recovery" | "fee"; simulated: boolean; native?: boolean }) {
   return <Form endpoint={admin(id, kind)} label={kind === "recovery" ? "登记已到账追回款" : "登记已确认手续费"}
     input={(form) => ({ externalRef: pick(form, "externalRef"), evidenceRef: pick(form, "evidenceRef"),
       kind: pick(form, "kind"), occurredAt: pick(form, "occurredAt"), amountCents: Number(pick(form, "amountCents")), attested: form.has("attested") })}>
     <div className="admin-field-grid">
       {kind === "fee" && <label className="field"><span>手续费类型</span><select name="kind">
-        <option value="CHARGED">实际扣收</option><option value="RECOVERED">实际追回</option></select></label>}
+        <option value="CHARGED">实际扣收</option>{!native && <option value="RECOVERED">实际追回</option>}</select></label>}
       <ChannelReference name="externalRef" label="唯一渠道流水" />
       <ChannelReference name="evidenceRef" label="实际到账或渠道扣款凭证" />
       <ChannelAmount /><ChannelTime label="实际发生时间（含时区）" />
@@ -164,5 +164,12 @@ export function AbnormalReviewForm({ id, requestKey }: { id: string; requestKey:
     input={(form) => ({ requestKey, evidenceRef: pick(form, "evidenceRef"), note: pick(form, "note") })}>
     <ChannelReference name="evidenceRef" label="核查依据引用" />
     <label className="field"><span>内部核查记录</span><textarea name="note" maxLength={600} minLength={2} required /></label>
+  </Form>;
+}
+
+
+export function BillReviewForm({ id }: { id: string }) {
+  return <Form endpoint={admin(id, "bill-review")} label="保存核查记录" input={(form) => ({ note: pick(form, "note") })}>
+    <label className="field"><span>核查依据与结果</span><textarea name="note" minLength={2} maxLength={500} required /></label>
   </Form>;
 }

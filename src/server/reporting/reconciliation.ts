@@ -8,7 +8,7 @@ export const reconciliationLabels: Record<string, string> = {
   DUPLICATE_PAYMENT: "重复付款", AMOUNT_MISMATCH: "金额不符", CURRENCY_MISMATCH: "币种不符", LATE_PAYMENT: "晚到账",
   STATUS_UNKNOWN: "支付结果未知", REFUND_UNKNOWN: "退款结果未知", REFUND_CONFLICT: "采购与退款冲突",
   COST_MISSING: "采购成本未登记", FEE_MISSING: "支付手续费未登记", PAYMENT_INCONSISTENT: "订单与成交资金记录不一致",
-  SPEND_DATE: "采购支出缺少实际日期", REFUND_TRANSFER: "异常退款划出待核查",
+  SETTLEMENT_MISSING: "应结金额待核查", SPEND_DATE: "采购支出缺少实际日期", REFUND_TRANSFER: "异常退款划出待核查",
   UNKNOWN_ORDER: "渠道款项无匹配订单", ORDER_MISMATCH: "订单标识或时间不符", MERCHANT_MISMATCH: "商户不符", REFERENCE_CONFLICT: "流水冲突",
 };
 type Issue = { id: string; code: string; number: string | null; at: Date; state: string; href: string };
@@ -24,16 +24,16 @@ function issues(range: ReportOptions) {
         '/admin/payments?view=exceptions&q=' || e."orderNumber" AS href
       FROM "PaymentException" x JOIN "PaymentEvent" e ON e.id = x."eventId"
       LEFT JOIN "ReportOrder" o ON o.id = x."orderId"
-      WHERE ${window(Prisma.sql`x."createdAt"`)} AND (e.provider = 'mock') = ${range.demo}
+      WHERE ${window(Prisma.sql`x."createdAt"`)} AND (e.provider IN ('mock','wechat_test')) = ${range.demo}
         AND (${range.demo} OR NOT COALESCE(o.demo,false))
       UNION ALL
       SELECT w."orderId", 'STATUS_UNKNOWN', o.number, w."lastAttemptAt", '待核查', '/admin/payments?view=attempts&q=' || w."outTradeNo"
       FROM "WeChatPaymentIntent" w JOIN "ReportOrder" o ON o.id = w."orderId"
-      WHERE w.status = 'REVIEW' AND ${window(Prisma.sql`w."lastAttemptAt"`)} AND NOT ${range.demo} AND NOT o.demo
+      WHERE w.status = 'REVIEW' AND ${window(Prisma.sql`w."lastAttemptAt"`)} AND w.isolated = ${range.demo} AND o.demo = ${range.demo}
       UNION ALL
       SELECT a.id, 'REFUND_UNKNOWN', o.number, a."updatedAt", '待核查', '/admin/refunds/' || r.id
       FROM "RefundAttempt" a JOIN "Refund" r ON r.id = a."refundId" JOIN "ReportOrder" o ON o.id = r."orderId"
-      WHERE a.status = 'UNKNOWN' AND ${window(Prisma.sql`a."updatedAt"`)} AND a.provider IN ('manual','mock')
+      WHERE a.status = 'UNKNOWN' AND ${window(Prisma.sql`a."updatedAt"`)} AND a.provider IN ('manual','mock','wechat','wechat_test')
         AND r.simulated = ${range.demo} AND o.demo = ${range.demo}
       UNION ALL
       SELECT r.id, 'REFUND_CONFLICT', o.number, r."procurementConflictAt", '待核查', '/admin/refunds/' || r.id
@@ -43,13 +43,13 @@ function issues(range: ReportOptions) {
       UNION ALL
       SELECT e.id, missing.code, e.number, e.paid, '待补充', '/admin/finance/orders?q=' || e.number
       FROM eligible e CROSS JOIN LATERAL (VALUES
-        ('COST_MISSING', NOT (e.self OR e.spent)), ('FEE_MISSING', NOT e.fee)
+        ('COST_MISSING', NOT (e.self OR e.spent)), ('FEE_MISSING', NOT e.fee OR e."unknownRefundFee"), ('SETTLEMENT_MISSING', e."settledCents" IS NULL OR e."unknownRefundSettlement")
       ) missing(code, absent) WHERE e."receiptId" IS NOT NULL AND missing.absent
       UNION ALL
       SELECT p.id, 'PAYMENT_INCONSISTENT', o.number, p."verifiedAt", '待核查', '/admin/orders?id=' || o.id
       FROM "Payment" p JOIN "ReportOrder" o ON o.id = p."orderId" LEFT JOIN "ReportVerifiedSale" s ON s."orderId" = o.id
       WHERE p.status = 'SUCCEEDED' AND s."receiptId" IS NULL AND ${window(Prisma.sql`p."verifiedAt"`)}
-        AND (p.provider = 'mock') = ${range.demo} AND (${range.demo} OR NOT o.demo)
+        AND (p.provider IN ('mock','wechat_test')) = ${range.demo} AND (${range.demo} OR NOT o.demo)
       UNION ALL
       SELECT sp.id, 'SPEND_DATE', o.number, sp."createdAt", '发生日待核查', '/admin/procurement/' || p.id
       FROM "ProcurementSpend" sp JOIN "Procurement" p ON p.id = sp."procurementId" JOIN "ReportOrder" o ON o.id = p."orderId"

@@ -2,6 +2,7 @@ import { Prisma, type Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { lockOrder } from "@/server/orders/lock";
+import { env } from "@/lib/env";
 import { mockPaymentEnabled } from "@/server/payments/config";
 
 export type Tx = Prisma.TransactionClient;
@@ -15,7 +16,7 @@ export const fulfillmentOrder = {
   paymentExceptions: { where: { resolvedAt: null }, select: { id: true } },
   payments: { where: { status: "SUCCEEDED" }, select: {
     id: true, provider: true, verifiedAt: true, currency: true, receivedCents: true,
-    receipt: { select: { id: true, provider: true, merchantRef: true, externalRef: true, amountCents: true, currencyCode: true, receivedAt: true, firstEvent: { select: { orderId: true, outcome: true } } } },
+    receipt: { select: { id: true, provider: true, merchantRef: true, externalRef: true, amountCents: true, currencyCode: true, receivedAt: true, firstEvent: { select: { orderId: true, outcome: true, channelAmounts: true } } } },
   } },
 } satisfies Prisma.OrderSelect;
 export type FulfillmentOrder = Prisma.OrderGetPayload<{ select: typeof fulfillmentOrder }>;
@@ -45,10 +46,10 @@ export function trustedPayment(order: FulfillmentOrder) {
     row.id === order.procurement?.paymentId && row.verifiedAt && row.receivedCents === order.totalCents &&
     row.currency === order.currency && receipt?.provider === row.provider && receipt.amountCents === order.totalCents &&
     receipt.currencyCode === order.currency && receipt.firstEvent.orderId === order.id && receipt.firstEvent.outcome === "VERIFIED" &&
-    (row.provider === "manual" || row.provider === "wechat" || (row.provider === "mock" && mockPaymentEnabled)),
+    (row.provider === "manual" || row.provider === "wechat" || (row.provider === "wechat_test" && env.NODE_ENV !== "production") || (row.provider === "mock" && mockPaymentEnabled)),
   );
   if (!payment) throw new HttpError(409, "订单未完成可信入账核验。");
-  return { ...payment, simulated: payment.provider === "mock" };
+  return { ...payment, simulated: ["mock", "wechat_test"].includes(payment.provider) };
 }
 
 export function blockFulfillment(order: FulfillmentOrder, ignoreRefund = false) {

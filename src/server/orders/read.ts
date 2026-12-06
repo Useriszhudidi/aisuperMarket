@@ -78,7 +78,7 @@ function present<T extends SummaryRow>({ status, payments, paymentExceptions, we
   const source = { status, payments, paymentExceptions, procurement, delivery, refunds, expiresAt: fields.expiresAt };
   const state = orderState(source, now);
   return { ...fields, state, weChatClosing: Boolean(weChatIntent?.cancelRequestedAt && state === "PAYMENT_PENDING"),
-    simulated: payments.some(({ provider }) => provider === "mock"),
+    simulated: payments.some(({ provider }) => ["mock", "wechat_test"].includes(provider)),
     canCancel: cancelReason(source, now) !== null ||
       (state === "PAYMENT_PENDING" && weChatIntent && !weChatIntent.cancelRequestedAt) };
 }

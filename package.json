@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
+    "refunds:wechat:recover": "tsx scripts/recover-wechat-refunds.ts",
+    "payments:wechat:reconcile": "tsx scripts/reconcile-wechat-payments.ts",
     "payments:wechat:recover": "tsx scripts/recover-wechat-payments.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

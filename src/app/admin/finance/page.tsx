@@ -53,6 +53,7 @@ async function Content({ searchParams }: { searchParams: Promise<ReportQuery> })
         { label: "已追回手续费", value: recorded("FEE_RECOVERY") ? displayMoney(report.feeRecovered) : "暂无记录" }, { label: "净支付手续费", value: recorded("FEE", "FEE_RECOVERY") ? displayMoney(report.netFee) : "暂无记录" },
         { label: "交易贡献结余", value: yuan(report.contribution), hint: "按已核验交易记录计算，未扣税费和固定支出" },
         { label: "缺失成本 / 手续费订单", value: `${e.unknownCost} / ${e.unknownFee}` },
+        { label: "结算金额待核对", value: String(e.unknownSettlement) },
         { label: "未确认采购 / 待确定发生日", value: `${e.pendingCost} / ${e.incompleteTime}` },
       ]} />
       {report.incomplete && <p className="report-attention" role="status">统计不完整。缺失的金额或日期保留为待核查，交易贡献结余暂不可确认。</p>}
@@ -73,7 +74,7 @@ async function Content({ searchParams }: { searchParams: Promise<ReportQuery> })
       <p className="admin-count">共 {list.total} 条流水</p>
       <ReportTable label="资金明细" captions={["交易类型", "订单", "金额", "实际发生时间", "核查", "来源记录"]}
         rows={list.rows.map((row) => ({ id: row.kind + row.id, cells: [
-          movementLabels[row.kind], row.number ?? "未关联", units(row.cents, row.currency), row.occurred ? orderDate(row.occurred) : "待核查",
+          movementLabels[row.kind], row.number ?? "未关联", row.cents === null ? "应结金额待核查" : units(row.cents, row.currency), row.occurred ? orderDate(row.occurred) : "待核查",
           row.review ?? (row.issue ? "待核查" : "已登记"), <TextLink key="record" href={ledgerLink(row)}>查看记录</TextLink>,
         ] }))} />
       <Pagination page={list.page} pages={list.pages} href={(page) => `${path}?${reportParams(range, { page: String(page), kind: list.kind })}#资金明细`} />

@@ -96,7 +96,7 @@ test("checkout renders the signed fixture QR and only server verification create
     data: raw, headers: Object.fromEntries(headers),
   })))) expect(response.status()).toBe(204);
   expect(await db.procurement.count({ where: { orderId: id } })).toBe(1);
-  expect(await db.payment.count({ where: { orderId: id, status: "SUCCEEDED", provider: "wechat" } })).toBe(1);
+  expect(await db.payment.count({ where: { orderId: id, status: "SUCCEEDED", provider: "wechat_test" } })).toBe(1);
   await page.setViewportSize({ width: 1440, height: 900 });
   await screenshot(page, "native-verified-isolated.png");
 });

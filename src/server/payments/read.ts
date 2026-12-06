@@ -18,7 +18,7 @@ export const paymentExceptionLabels = {
   AMOUNT_MISMATCH: "金额不符", CURRENCY_MISMATCH: "币种不符", REFERENCE_CONFLICT: "流水或通知冲突",
   DUPLICATE_PAYMENT: "不同流水重复付款", LATE_PAYMENT: "取消或过期后到账", STATUS_UNKNOWN: "支付结果未知",
 };
-export const providerLabels: Record<string, string> = { mock: "开发模拟", manual: "正式商户人工核验", wechat: "微信支付 Native" };
+export const providerLabels: Record<string, string> = { mock: "开发模拟", manual: "正式商户人工核验", wechat: "微信支付 Native", wechat_test: "微信隔离验收 · 无真实资金交易" };
 
 const outcomeLabels = { VERIFIED: "已核验到账", EXCEPTION: "支付异常", IGNORED: "已幂等处理" };
 const attemptLabels = { PENDING: "待核验", SUCCEEDED: "已核验到账", FAILED: "失败", CLOSED: "已关闭" };

@@ -10,7 +10,7 @@ import { HttpError } from "@/lib/http";
 import { orderReference } from "@/lib/orders/validation";
 import { readCheckout } from "@/server/orders/checkout";
 import { manualChannel } from "@/server/payments/config";
-import { weChatCheckoutOpen } from "@/server/payments/wechat/config";
+import { weChatCheckoutOpen, weChatConfig } from "@/server/payments/wechat/config";
 import { checkoutOpen } from "@/server/orders/policy";
 
 export const metadata: Metadata = { title: "确认订单", robots: { index: false } };
@@ -48,7 +48,8 @@ async function CheckoutContent({ params }: { params: Promise<{ skuId: string }> 
         <h2>订单总价</h2>
         <p className="order-total">{orderMoney(quote.customer.unitPriceCents)} <span className="field-hint">CNY</span></p>
         {manualChannel ? <p className="field-hint">收款主体为 {manualChannel.entity}。提交订单后可查看正式收款说明。</p> :
-          weChatCheckoutOpen && !quote.demo ? <p className="field-hint">提交订单后可用微信扫码付款，请留意订单的付款截止时间。</p> :
+          weChatCheckoutOpen && !quote.demo ? <><p className="field-hint">提交订单后可用微信扫码付款，请留意订单的付款截止时间。</p>
+              {weChatConfig?.isolated && <PreviewNote>隔离验收 · 无真实资金交易。</PreviewNote>}</> :
           <><PreviewNote>{quote.demo ? "开发演示 · 提交仅生成测试订单。" : "当前为本地结账验证，仅生成订单。"}</PreviewNote>
             <p className="field-hint">提交订单不会收款，正式支付渠道暂未开放。</p></>}
         <CheckoutForm skuId={quote.customer.skuId} confirmation={quote.confirmation} requestId={randomUUID()} />

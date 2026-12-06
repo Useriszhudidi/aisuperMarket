@@ -10,7 +10,7 @@ export function dataScope(query: OpsQuery, fallback: DataScope = "ALL"): DataSco
 }
 
 const demoOrder: Prisma.OrderWhereInput = { OR: [
-  { buyer: { isDemo: true } }, { item: { sku: { product: { isDemo: true } } } }, { payments: { some: { provider: "mock" } } },
+  { buyer: { isDemo: true } }, { item: { sku: { product: { isDemo: true } } } }, { payments: { some: { provider: { in: ["mock", "wechat_test"] } } } },
 ] };
 const demoSupply: Prisma.SupplierOfferWhereInput = { OR: [
   { supplier: { isDemo: true } }, { sku: { product: { OR: [{ isDemo: true }, { category: { isDemo: true } }] } } },
@@ -23,8 +23,8 @@ const demoQuote: Prisma.QuoteVersionWhereInput = { OR: [{ quote: { demand: demoD
 const demoProcurement: Prisma.ProcurementWhereInput = { OR: [{ order: demoOrder }, { supplierOffer: demoSupply }] };
 const demoSupport: Prisma.SupportTicketWhereInput = { OR: [{ order: demoOrder }, { refund: { simulated: true } }] };
 const demoRefund: Prisma.RefundWhereInput = { OR: [{ simulated: true }, { order: demoOrder }] };
-const demoPayment: Prisma.PaymentWhereInput = { OR: [{ provider: "mock" }, { order: demoOrder }] };
-const demoEvent: Prisma.PaymentEventWhereInput = { OR: [{ provider: "mock" }, { order: demoOrder }] };
+const demoPayment: Prisma.PaymentWhereInput = { OR: [{ provider: { in: ["mock", "wechat_test"] } }, { order: demoOrder }] };
+const demoEvent: Prisma.PaymentEventWhereInput = { OR: [{ provider: { in: ["mock", "wechat_test"] } }, { order: demoOrder }] };
 
 export const scopeOrder = (scope: DataScope): Prisma.OrderWhereInput => scope === "DEMO" ? demoOrder : scope === "LIVE" ? { NOT: demoOrder } : {};
 export const scopeDemand = (scope: DataScope): Prisma.GuideDemandWhereInput => scope === "DEMO" ? demoDemand : scope === "LIVE" ? { NOT: demoDemand } : {};

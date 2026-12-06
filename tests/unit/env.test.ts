@@ -28,4 +28,16 @@ describe("环境配置", () => {
     vi.stubEnv("PAYMENT_PROVIDER", "mock");
     await expect(import("@/lib/env")).rejects.toThrow("生产环境禁止 mock 支付");
   });
+  it("生产环境拒绝隔离贸易配置和验收库", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PAYMENT_PROVIDER", "disabled");
+    vi.stubEnv("WECHAT_PAY_ISOLATED", "1");
+    vi.stubEnv("DATABASE_URL", "postgresql://localhost/ai_market_stage08b_prodtest");
+    await expect(import("@/lib/env")).rejects.toThrow("生产环境禁止使用隔离交易配置");
+    vi.resetModules();
+    vi.stubEnv("WECHAT_PAY_ISOLATED", "0");
+    vi.stubEnv("DATABASE_URL", "postgresql://localhost/ai_market_stage08b_e2e");
+    await expect(import("@/lib/env")).rejects.toThrow("生产环境禁止使用隔离交易配置");
+  });
+
 });

@@ -4,6 +4,7 @@ export const procurementStatusLabels: Record<ProcurementStatus, string> = {
   PENDING: "待采购", ON_HOLD: "待核查", PROCESSING: "处理中", PURCHASED: "已采购", FAILED: "采购失败", CANCELLED: "已取消",
 };
 export const holdReasonLabels: Record<ProcurementHoldReason, string> = {
+  FUNDS_REVIEW: "结算或可用资金待核查",
   OFFER_UNAVAILABLE: "供货或授权失效，或毛利不足", COST_INCREASED: "成本高于成交快照",
   SPEND_EXCEPTION: "已登记外部结果，暂停履约",
 };

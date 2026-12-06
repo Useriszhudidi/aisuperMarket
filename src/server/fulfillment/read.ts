@@ -10,7 +10,7 @@ import { frozenRefunds } from "./transaction";
 type Query = Record<string, string | string[] | undefined>;
 const limit = 15;
 const queryText = (query: Query) => typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
-const scope = env.NODE_ENV === "production" ? { provider: { not: "mock" } } : {};
+const scope = env.NODE_ENV === "production" ? { provider: { notIn: ["mock", "wechat_test"] } } : {};
 const expenseReview = { spends: { some: { exception: true } } } as const;
 const paid = { status: "SUCCEEDED", ...scope } as const;
 const orderSummary = {
@@ -56,8 +56,10 @@ export async function procurementDetail(id: string) {
   const row = await db.procurement.findFirst({ where: { id, payment: scope, ...scopeProcurement(dataScope({})) }, select: {
     id: true, supplierOfferId: true, status: true, actualCostCents: true, holdReason: true, purchasedAt: true, createdAt: true,
     order: { select: { ...orderSummary, recipient: { select: { confirmedAt: true } },
-      refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } } } },
-    payment: { select: { provider: true, verifiedAt: true } },
+      refunds: { where: { status: { in: [...frozenRefunds] } }, select: { status: true } },
+      funds: { orderBy: { verifiedAt: "desc" }, take: 1, select: { settledCents: true, confirmedCents: true, refundReserveCents: true, expiresAt: true } },
+    } },
+    payment: { select: { provider: true, verifiedAt: true, receipt: { select: { merchantRef: true, externalRef: true } } } },
     spends: { orderBy: { createdAt: "asc" }, select: {
       id: true, amountCents: true, externalOrderRef: true, evidenceRef: true, simulated: true, exception: true, occurredAt: true, createdAt: true,
       actor: { select: { name: true } },
@@ -66,18 +68,25 @@ export async function procurementDetail(id: string) {
       id: true, operatorId: true, operator: { select: { name: true } }, reviewer: { select: { name: true } },
       supplierName: true, offerLabel: true, plannedCostCents: true, actualCostCents: true, selfFulfilled: true, simulated: true,
       status: true, externalOrderRef: true, evidenceRef: true, reason: true, eta: true, endedAt: true, createdAt: true,
+      reservation: { select: { amountCents: true, expiresAt: true, status: true } },
     } },
   } });
   if (!row?.order.item) return null;
-  const [offers, history] = await Promise.all([
+  const [offers, history, settlements] = await Promise.all([
     db.supplierOffer.findMany({ where: {
       skuId: row.order.item.sku.sourceSkuId ?? row.order.item.skuId,
-      OR: [{ id: row.supplierOfferId }, { status: "CONFIRMED", supplier: { status: "ACTIVE", ...(row.payment.provider === "mock" ? {} : { isDemo: false }) } }],
+      OR: [{ id: row.supplierOfferId }, { status: "CONFIRMED", supplier: { status: "ACTIVE", ...(["mock", "wechat_test"].includes(row.payment.provider) ? {} : { isDemo: false }) } }],
     }, select: { id: true, label: true, costCents: true, supplier: { select: { name: true } } }, orderBy: { label: "asc" } }),
     db.auditLog.findMany({ where: { entity: "procurement", entityId: id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, action: true, createdAt: true, actor: { select: { name: true } } } }),
+    row.payment.receipt && ["wechat", "wechat_test"].includes(row.payment.provider) ? db.weChatBillRow.findMany({
+      where: { kind: "SETTLED", originalRef: row.payment.receipt.externalRef, totalCents: { gt: 0 }, currencyCode: "CNY",
+        bill: { kind: "BASIC", merchantRef: row.payment.receipt.merchantRef, isolated: row.payment.provider === "wechat_test", current: true } },
+      take: 2, select: { totalCents: true },
+    }) : Promise.resolve([]),
   ]);
-  return { ...row, offers, history };
+  const payment = { provider: row.payment.provider, verifiedAt: row.payment.verifiedAt };
+  return { ...row, payment, offers, history, channelSettledCents: settlements.length === 1 ? settlements[0].totalCents : null };
 }
 
 const clientVersion = {

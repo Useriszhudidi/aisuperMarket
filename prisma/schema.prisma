@@ -350,6 +350,7 @@ model Order {
   item               OrderItem?
   payments           Payment[]
   weChatIntent       WeChatPaymentIntent?
+  funds              ProcurementFunding[]
   procurement        Procurement?
   paymentEvents      PaymentEvent[]
   paymentExceptions  PaymentException[]
@@ -437,6 +438,7 @@ model WeChatPaymentIntent {
   payment           Payment            @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   outTradeNo        String             @unique
   merchantId        String
+  isolated          Boolean            @default(false)
   appId             String
   channelExpiresAt  DateTime
   status            WeChatIntentStatus @default(PENDING)
@@ -477,6 +479,7 @@ model Procurement {
 }
 
 enum ProcurementHoldReason {
+  FUNDS_REVIEW
   OFFER_UNAVAILABLE
   COST_INCREASED
   SPEND_EXCEPTION
@@ -524,6 +527,7 @@ model PaymentEvent {
   payloadDigest   String
   evidenceType    String?
   evidenceRef     String?
+  channelAmounts  Json?
   amountCents     Int?
   currencyCode    String?
   receivedAt      DateTime?
@@ -609,6 +613,7 @@ model ProcurementAttempt {
   updatedAt         DateTime @updatedAt
 
   spends            ProcurementSpend[]
+  reservation       ProcurementReservation?
 
   @@unique([procurementId, requestId])
   @@unique([supplierId, externalOrderRef, simulated])
@@ -802,12 +807,24 @@ model RefundAttempt {
   requestKey   String @unique @db.Uuid
   provider     String
   merchantRef  String
+  channelOrderRef String?
+  originalExternalRef String?
+  channelAmountCents Int?
+  channelCurrency String?
+  channelNotifyUrl String?
+  nextAttemptAt DateTime?
+  leaseUntil    DateTime?
+  leaseToken    String?
+  failures      Int @default(0)
+  sends         Int @default(0)
+  lastCheckedAt DateTime?
   status       RefundObservationStatus @default(PENDING)
   events       RefundEvent[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@index([refundId, createdAt])
+  @@index([provider, nextAttemptAt])
 }
 
 model RefundEvent {
@@ -824,6 +841,8 @@ model RefundEvent {
   eventKey    String?
   digest      String?
   evidenceRef String?
+  channelAmounts Json?
+  channelExternalRef String?
   outcome     RefundObservationStatus?
   issue       String?
   status      RefundStatus?
@@ -1104,4 +1123,110 @@ model CustomerFollowup {
 
   @@unique([customerId, requestId])
   @@index([customerId, createdAt])
+}
+
+model ProcurementFunding {
+  id              String @id @default(cuid())
+  orderId         String
+  order           Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  bankReference   String @unique
+  settlementRef   String
+  settledCents    Int
+  confirmedCents  Int
+  refundReserveCents Int
+  currency        Currency @default(CNY)
+  expiresAt       DateTime
+  verifiedAt      DateTime @default(now())
+  actorId         String
+  reservations    ProcurementReservation[]
+  @@index([orderId, expiresAt])
+}
+
+model ProcurementReservation {
+  attemptId       String @id
+  attempt         ProcurementAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  orderId         String
+  fundingId       String
+  funding         ProcurementFunding @relation(fields: [fundingId], references: [id], onDelete: Restrict)
+  amountCents     Int
+  currency        Currency @default(CNY)
+  expiresAt       DateTime
+  status          String @default("HELD")
+  spentCents      Int?
+  createdAt       DateTime @default(now())
+  closedAt        DateTime?
+  @@index([orderId, status])
+}
+
+model WeChatBill {
+  id           String @id @default(cuid())
+  merchantRef  String
+  isolated     Boolean
+  billDate     String
+  kind         String
+  digest       String
+  current      Boolean @default(true)
+  rowCount     Int
+  createdAt    DateTime @default(now())
+  rows         WeChatBillRow[]
+  differences  WeChatBillDifference[]
+  @@unique([merchantRef, isolated, billDate, kind, digest])
+  @@index([isolated, billDate, kind, current])
+}
+
+model WeChatBillRow {
+  id           String @id @default(cuid())
+  billId       String
+  bill         WeChatBill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  line         Int
+  kind         String
+  channelRef   String
+  merchantRef  String?
+  originalRef  String?
+  occurredAt   DateTime
+  currencyCode String?
+  totalCents   BigInt?
+  settlementCents BigInt?
+  discountCents BigInt?
+  feeCents     BigInt?
+  state        String?
+  @@unique([billId, line])
+  @@index([billId, channelRef])
+}
+
+model WeChatBillDifference {
+  id          String @id @default(cuid())
+  billId      String
+  bill        WeChatBill @relation(fields: [billId], references: [id], onDelete: Restrict)
+  key         String
+  channelRef  String
+  code        String
+  open        Boolean @default(true)
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  reviews     WeChatBillReview[]
+  @@unique([billId, key])
+  @@index([billId, open, code])
+}
+
+model WeChatBillReview {
+  id           String @id @default(cuid())
+  differenceId String
+  difference   WeChatBillDifference @relation(fields: [differenceId], references: [id], onDelete: Restrict)
+  actorId      String
+  note         String
+  createdAt    DateTime @default(now())
+  @@index([differenceId, createdAt])
+}
+
+model WeChatJobRun {
+  key         String @id
+  leaseToken  String?
+  leaseUntil  DateTime?
+  lastSuccess DateTime?
+  lastFailure DateTime?
+  pending     Int @default(0)
+  attempts    Int @default(0)
+  nextAttemptAt DateTime?
+  failure     String?
 }

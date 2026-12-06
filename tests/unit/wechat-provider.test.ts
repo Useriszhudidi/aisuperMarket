@@ -3,7 +3,7 @@ import { parseWeChatConfig } from "@/server/payments/wechat/config";
 import { WeChatPayProvider } from "@/server/payments/wechat/provider";
 import { weChatFixtureEnv, weChatGateway } from "../fixtures/wechat-gateway";
 
-const settings = weChatFixtureEnv();
+const settings = { ...weChatFixtureEnv(), NODE_ENV: "test", DATABASE_URL: "postgresql://127.0.0.1/ai_market_stage08b_test_unit" };
 const gateway = weChatGateway(settings);
 const config = parseWeChatConfig(settings)!;
 const ref = "AM0123456789abcdef0123456789abcd";
@@ -17,16 +17,17 @@ async function prepare() {
 
 describe("WeChat Pay API v3 cryptographic contract", () => {
   beforeAll(prepare);
-  it("requires a complete HTTPS public-key setup and refuses Native refund calls", async () => {
+  it("requires complete HTTPS configuration and hard-blocks missing fixture transport", async () => {
     expect(config).not.toBeNull();
     for (const overrides of [{ WECHAT_PAY_API_V3_KEY: "" }, { WECHAT_PAY_MERCHANT_PRIVATE_KEY: "invalid" },
       { WECHAT_PAY_PUBLIC_KEY_ID: "wrong" }, { WECHAT_PAY_NOTIFY_URL: "http://merchant.test/api/payments/wechat/notification" },
       { WECHAT_PAY_REFUND_NOTIFY_URL: "https://merchant.test/wrong" }]) {
       expect(parseWeChatConfig({ ...settings, ...overrides })).toBeNull();
     }
-    const provider = new WeChatPayProvider(config, gateway.transport);
-    await expect(provider.refund()).rejects.toMatchObject({ status: 503 });
-    await expect(provider.queryRefund()).rejects.toMatchObject({ status: 503 });
+    expect(parseWeChatConfig({ ...settings, NODE_ENV: "production" })).toBeNull();
+    expect(parseWeChatConfig({ ...settings, DATABASE_URL: "postgresql://127.0.0.1/ai_market" })).toBeNull();
+    expect(() => new WeChatPayProvider({ ...config, isolated: false }, gateway.transport)).toThrow();
+    await expect(new WeChatPayProvider(config).query(ref)).rejects.toMatchObject({ status: 503 });
   });
 
   it("validates request signing, signed response and genuine AES-GCM notifications", async () => {
@@ -53,7 +54,7 @@ describe("WeChat Pay API v3 cryptographic contract", () => {
     invalid.set("Wechatpay-Signature", headers.get("Wechatpay-Signature")!);
     invalid.set("Wechatpay-Serial", "PUB_KEY_ID_9999");
     await expect(provider.verifyNotification(raw, invalid)).rejects.toMatchObject({ status: 401 });
-    const wrong = parseWeChatConfig(weChatFixtureEnv())!;
+    const wrong = parseWeChatConfig({ ...settings, ...weChatFixtureEnv() })!;
     const wrongPublic = new WeChatPayProvider({ ...config, publicKey: wrong.publicKey }, gateway.transport);
     await expect(wrongPublic.verifyNotification(raw, headers)).rejects.toMatchObject({ status: 401 });
     for (const delta of [-301, 301]) {

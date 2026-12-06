@@ -22,7 +22,7 @@ export type PaymentIntent = {
 };
 
 export type RefundIntent = {
-  requestKey: string; orderId: string; merchantRef: string; originalExternalRef: string;
+  requestKey: string; orderId: string; merchantRef: string; originalExternalRef: string; notifyUrl?: string;
   amountCents: number; currencyCode: "CNY";
 };
 export type RefundObservation = Omit<RefundIntent, "currencyCode"> & {
@@ -42,10 +42,11 @@ export interface PaymentProvider<
   Query = PaymentQuery,
   Signature = string | null,
   Observation = PaymentStatusObservation,
+  RefundResponse = RefundResult,
 > {
   create(intent: Intent): Promise<Creation>;
   query(externalRef: string): Promise<Query>;
   verifyNotification(rawBody: string, signature: Signature): Promise<Observation>;
-  refund(intent: RefundIntent): Promise<RefundResult>;
-  queryRefund(requestKey: string): Promise<RefundResult>;
+  refund(intent: RefundIntent): Promise<RefundResponse>;
+  queryRefund(requestKey: string): Promise<RefundResponse>;
 }

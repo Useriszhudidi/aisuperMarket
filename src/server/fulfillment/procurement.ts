@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/http";
 import type { ProcurementInput } from "@/lib/fulfillment/validation";
 import { checkProcurementOffer } from "@/server/payments/fulfillment";
+import { procurementBudget, settlementCeiling } from "./funding";
 import { audit, blockFulfillment, trustedPayment, withFulfillmentOrder } from "./transaction";
 
 export async function updateProcurement(actorId: string, orderId: string, input: ProcurementInput) {
@@ -30,12 +31,24 @@ export async function updateProcurement(actorId: string, orderId: string, input:
         return { status: "ON_HOLD" as const };
       }
       const { offer } = checked;
+      const selfFulfilled = offer.selfFulfilled && item.deliveryKind !== "PHYSICAL";
+      // Genuine supplier spending requires a separate, bank-verified balance and a reservation.
+      const needsFunds = !payment.simulated && !selfFulfilled;
+      const settlementKnown = settlementCeiling(payment) !== null;
+      const budget = needsFunds && settlementKnown
+        ? await procurementBudget(tx, order, offer.costCents, now, offer.validUntil) : null;
+      if ((needsFunds && !budget) || !settlementKnown) {
+        await tx.procurement.update({ where: { id: procurement.id }, data: { status: "ON_HOLD", holdReason: "FUNDS_REVIEW" } });
+        await audit(tx, actorId, "procurement", procurement.id, "HOLD", { reason: "FUNDS_REVIEW" });
+        return { status: "ON_HOLD" as const };
+      }
       const attempt = await tx.procurementAttempt.create({ data: {
         procurementId: procurement.id, requestId: input.requestId, operatorId: actorId, supplierOfferId: offer.id,
         supplierId: offer.supplier.id, supplierName: offer.supplier.name, offerLabel: offer.label,
         plannedCostCents: offer.costCents, simulated: payment.simulated,
-        selfFulfilled: offer.selfFulfilled && item.deliveryKind !== "PHYSICAL",
+        selfFulfilled,
       }, select: { id: true } });
+      if (budget) await tx.procurementReservation.create({ data: { ...budget, attemptId: attempt.id } });
       await tx.procurement.update({ where: { id: procurement.id }, data: { status: "PROCESSING", supplierOfferId: offer.id, holdReason: null } });
       await audit(tx, actorId, "procurement", procurement.id, procurement.status === "FAILED" ? "RETRY" : "CLAIM",
         { attemptId: attempt.id, supplierOfferId: offer.id, simulated: payment.simulated });
@@ -100,6 +113,8 @@ export async function updateProcurement(actorId: string, orderId: string, input:
       await tx.procurementAttempt.update({ where: { id: attempt.id }, data: {
         status: "FAILED", reason: input.reason, evidenceRef: input.evidenceRef, endedAt: now, reviewerId: actorId,
       } });
+      await tx.procurementReservation.updateMany({ where: { attemptId: attempt.id, status: "HELD" },
+        data: { status: "RELEASED", closedAt: now } });
       await tx.procurement.update({ where: { id: procurement.id }, data: { status: "FAILED" } });
       await audit(tx, actorId, "procurement", procurement.id, "FAIL", { attemptId: attempt.id });
       return { status: "FAILED" as const, attemptId: attempt.id };
@@ -113,7 +128,11 @@ export async function updateProcurement(actorId: string, orderId: string, input:
     const checked = await checkProcurementOffer(tx, { ...item, supplierOfferId: attempt.supplierOfferId }, now,
       payment.simulated, input.actualCostCents);
     const blocked = blockFulfillment(order, true) || (order.status !== "OPEN" ? "订单当前不可履约。" : null);
-    const reason = blocked || ("reason" in checked ? checked.reason === "COST_INCREASED" ? "成本高于成交快照。" : "供货、授权或毛利未通过复核。"
+    const reservation = await tx.procurementReservation.findUnique({ where: { attemptId: attempt.id } });
+    const fundIssue = !payment.simulated && !attempt.selfFulfilled &&
+      (!reservation || reservation.status !== "HELD" || input.actualCostCents! > reservation.amountCents ||
+        !expenseDate || expenseDate >= reservation.expiresAt || expenseDate < reservation.createdAt);
+    const reason = blocked || (fundIssue ? "已留存实际支出，须核对资金授权或支出时点。" : null) || ("reason" in checked ? checked.reason === "COST_INCREASED" ? "成本高于成交快照。" : "供货、授权或毛利未通过复核。"
       : attempt.selfFulfilled && !checked.offer.selfFulfilled ? "自有履约授权已变更。" : null);
     // A verified external expense is retained even when ordinary fulfillment must stop.
     await tx.procurementAttempt.update({ where: { id: attempt.id }, data: {
@@ -127,6 +146,10 @@ export async function updateProcurement(actorId: string, orderId: string, input:
         actorId, simulated: payment.simulated, amountCents: input.actualCostCents,
         externalOrderRef: input.externalOrderRef, evidenceRef: input.evidenceRef, occurredAt: expenseDate, exception: Boolean(reason),
       } });
+    }
+    if (reservation?.status === "HELD" && input.actualCostCents !== undefined) {
+      await tx.procurementReservation.update({ where: { attemptId: attempt.id },
+        data: { status: "SPENT", spentCents: input.actualCostCents, closedAt: now } });
     }
     await tx.procurement.update({ where: { id: procurement.id }, data: {
       status: reason ? "ON_HOLD" : "PURCHASED", holdReason: reason ? "SPEND_EXCEPTION" : null,

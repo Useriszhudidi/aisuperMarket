@@ -58,7 +58,17 @@ export function coverage(range: ReportOptions) {
   return Prisma.sql`
     eligible AS MATERIALIZED (
       SELECT o.id, o.paid, o.expires, o.cents, o.status, o.number,
-        sale."receiptId",
+        sale."receiptId", sale."settledCents",
+        EXISTS (
+          SELECT 1 FROM "ReportMovement" m WHERE m."orderId" = o.id AND m.kind = 'REFUND'
+            AND m.cents IS NULL AND m.recorded <= ${utc(range.asOf)}
+        ) AS "unknownRefundSettlement",
+        EXISTS (
+          SELECT 1 FROM "RefundTransfer" t JOIN "Refund" r ON r.id = t."refundId"
+          LEFT JOIN "ReportWeChatRefundEvidence" w ON w.id = t.id
+          WHERE r."orderId" = o.id AND t.credited AND t.provider IN ('wechat','wechat_test')
+            AND t."createdAt" <= ${utc(range.asOf)} AND (w.fee IS NULL OR w.recorded > ${utc(range.asOf)})
+        ) AS "unknownRefundFee",
         EXISTS (SELECT 1 FROM "Payment" tp WHERE tp."orderId" = o.id AND tp.status = 'PENDING' AND tp."createdAt" <= ${utc(range.asOf)})
           OR EXISTS (SELECT 1 FROM "PaymentException" px WHERE px."orderId" = o.id AND px."createdAt" <= ${utc(range.asOf)}
             AND (px."resolvedAt" IS NULL OR px."resolvedAt" > ${utc(range.asOf)})) AS "awaitingCheck",

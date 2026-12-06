@@ -3,6 +3,7 @@ import { z } from "zod";
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
+  WECHAT_PAY_ISOLATED: z.enum(["0", "1"]).optional(),
   AI_ENABLED: z.enum(["true", "false"]).default("false"),
   AI_PROVIDER: z.string().optional(),
   PAYMENT_PROVIDER: z.enum(["disabled", "mock", "manual", "wechat"]).default("disabled"),
@@ -16,6 +17,10 @@ const schema = z.object({
 }).superRefine((value, context) => {
   if (value.NODE_ENV === "production" && !value.DATABASE_URL) {
     context.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "生产环境必须配置 DATABASE_URL" });
+  }
+  if (value.NODE_ENV === "production" && (value.WECHAT_PAY_ISOLATED === "1" ||
+      (value.DATABASE_URL && URL.canParse(value.DATABASE_URL) && /^\/ai_market_stage[0-9a-z]+_(?:test|e2e)(?:_[a-z0-9]+)?$/i.test(new URL(value.DATABASE_URL).pathname)))) {
+    context.addIssue({ code: "custom", path: ["DATABASE_URL"], message: "生产环境禁止使用隔离交易配置或验收数据库" });
   }
   if (value.PAYMENT_PROVIDER === "manual" && !(
     value.MANUAL_PAYMENT_APPROVAL_REF && value.MANUAL_PAYMENT_ENTITY && value.MANUAL_PAYMENT_MERCHANT &&

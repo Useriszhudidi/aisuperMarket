@@ -8,11 +8,12 @@ import { lockOrder } from "@/server/orders/lock";
 import { canVerifyManual, manualChannel, mockMerchant } from "./config";
 import { procurementHold } from "./fulfillment";
 import { assertMockEnabled, MockPaymentProvider } from "./mock";
+import { paymentSettlement } from "./wechat/protocol";
 import type { VerifiedWeChatCapture } from "./wechat/provider";
 import { manualInput, type ManualInput } from "./validation";
 
 type Source = { provider: "mock"; digest: string } |
-  { provider: "wechat"; digest: string; capture: VerifiedWeChatCapture } |
+  { provider: "wechat" | "wechat_test"; digest: string; capture: VerifiedWeChatCapture } |
   { provider: "manual"; digest: string; reviewerId: string; evidenceType: string; evidenceRef: string };
 type Tx = Prisma.TransactionClient;
 
@@ -57,12 +58,12 @@ async function settle(observation: PaymentStatusObservation, source: Source) {
     let scopeMerchant = mockMerchant;
     if (source.provider === "mock") assertMockEnabled();
     else if (source.provider === "manual") scopeMerchant = (await authorizeManual(tx, source.reviewerId)).merchantRef;
-    const channelIntent = source.provider === "wechat" ? await tx.weChatPaymentIntent.findUnique({
+    const channelIntent = "capture" in source ? await tx.weChatPaymentIntent.findUnique({
       where: { orderId: observation.orderId }, include: { payment: { select: { status: true } } },
     }) : null;
-    if (source.provider === "wechat") {
+    if ("capture" in source) {
       if (!order || !channelIntent || channelIntent.outTradeNo !== source.capture.outTradeNo ||
-          channelIntent.merchantId !== merchantRef || channelIntent.appId !== source.capture.appId) {
+          channelIntent.merchantId !== merchantRef || channelIntent.appId !== source.capture.appId || channelIntent.isolated !== source.capture.isolated) {
         throw new HttpError(400, "微信支付订单或商户身份不匹配。");
       }
       scopeMerchant = channelIntent.merchantId;
@@ -95,27 +96,27 @@ async function settle(observation: PaymentStatusObservation, source: Source) {
       if (receipt.merchantRef !== merchantRef || receipt.firstEvent.claimedOrderId !== observation.orderId ||
           receipt.firstEvent.orderNumber !== observation.orderNumber ||
           (state === "SUCCEEDED" && (receipt.currencyCode !== currencyCode || receipt.amountCents !== amountCents))) problem = "REFERENCE_CONFLICT";
-      else if (source.provider === "wechat" && source.capture.channelRefunded) problem = "STATUS_UNKNOWN";
+      else if ("capture" in source && source.capture.channelRefunded) problem = "STATUS_UNKNOWN";
     } else if (!order) problem = "UNKNOWN_ORDER";
     else if (observation.orderNumber !== order.number || (existing && existing.orderId !== order.id)) problem = "ORDER_MISMATCH";
     else if (state === "UNKNOWN") {
       if (!await tx.paymentException.findFirst({ where: unknown, select: { id: true } })) problem = "STATUS_UNKNOWN";
     } else if (state === "SUCCEEDED") {
-      const placedAt = source.provider === "wechat" ? Math.floor(order.createdAt.getTime() / 1_000) * 1_000 : order.createdAt.getTime();
+      const placedAt = "capture" in source ? Math.floor(order.createdAt.getTime() / 1_000) * 1_000 : order.createdAt.getTime();
       if (!receivedAt || receivedAt.getTime() < placedAt || receivedAt > now) problem = "ORDER_MISMATCH";
       else if (currencyCode !== order.currency) problem = "CURRENCY_MISMATCH";
       else if (amountCents !== order.totalCents) problem = "AMOUNT_MISMATCH";
       else if (order.payments.some(({ status }) => status === "SUCCEEDED")) problem = "DUPLICATE_PAYMENT";
       else if (order.status !== "OPEN" || order.expiresAt <= receivedAt ||
           (channelIntent ? channelIntent.status === "CLOSED" || channelIntent.channelExpiresAt <= receivedAt : order.expiresAt <= now)) problem = "LATE_PAYMENT";
-      else if (source.provider === "wechat" && source.capture.channelRefunded) problem = "STATUS_UNKNOWN";
+      else if ("capture" in source && source.capture.channelRefunded) problem = "STATUS_UNKNOWN";
       else if (!order.item || (existing && existing.status !== "PENDING")) problem = "REFERENCE_CONFLICT";
     }
 
     const accepted = !problem && !receipt && state === "SUCCEEDED" && order && order.item;
     const outcome: PaymentEventOutcome = problem ? "EXCEPTION" : accepted ? "VERIFIED" : "IGNORED";
     const event = await tx.paymentEvent.create({ data: {
-      ...key, externalRef, claimedOrderId: observation.orderId, orderNumber: observation.orderNumber,
+      ...key, channelAmounts: "capture" in source ? source.capture.channelAmounts : undefined, externalRef, claimedOrderId: observation.orderId, orderNumber: observation.orderNumber,
       orderId: order?.id, state, currencyCode, amountCents, receivedAt, outcome, payloadDigest: source.digest,
       ...(source.provider === "manual" ? { reviewerId: source.reviewerId, evidenceRef: source.evidenceRef, evidenceType: source.evidenceType } : {}),
     }, select: { id: true } });
@@ -131,7 +132,8 @@ async function settle(observation: PaymentStatusObservation, source: Source) {
       const holdReason = await procurementHold(tx, order.item!, now);
       await tx.procurement.create({ data: {
         orderId: order.id, paymentId, supplierOfferId: order.item!.supplierOfferId,
-        status: holdReason ? "ON_HOLD" : "PENDING", holdReason,
+        status: holdReason || ("capture" in source && paymentSettlement(source.capture.channelAmounts) === null) ? "ON_HOLD" : "PENDING",
+        holdReason: holdReason ?? ("capture" in source && paymentSettlement(source.capture.channelAmounts) === null ? "FUNDS_REVIEW" : null),
       } });
     } else if (!problem && !receipt && existing?.status === "PENDING" && (state === "FAILED" || state === "CLOSED")) {
       await tx.payment.update({ where: { id: existing.id }, data: { status: state } });
@@ -173,7 +175,7 @@ export async function settleWeChatCapture(capture: VerifiedWeChatCapture) {
     orderId: intent.orderId, orderNumber: intent.order.number, state: "SUCCEEDED",
     amountCents: capture.amountCents, currencyCode: capture.currencyCode, receivedAt: capture.receivedAt,
   };
-  return settle(observation, { provider: "wechat", capture, digest: digest(JSON.stringify(observation)) });
+  return settle(observation, { provider: capture.isolated ? "wechat_test" : "wechat", capture, digest: digest(JSON.stringify([observation, capture.channelAmounts])) });
 }
 
 export async function receiveMockNotification(rawBody: string, signature: string | null) {
